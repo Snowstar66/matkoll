@@ -15,6 +15,7 @@ import { Notice } from "@/components/notice";
 import { searchDelayMs } from "@/components/search-field";
 import { Sheet } from "@/components/sheet";
 import { UnitChoice, UnitList } from "@/components/unit-choice";
+import { FlagToggle } from "./flag-toggle";
 import { useToast } from "@/components/toast";
 import { isCountUnit, UNITS, type Unit } from "@/features/catalog";
 import { stepAmountField } from "@/features/pantry";
@@ -128,6 +129,9 @@ export type CustomItemSheetProps = {
   subtitle?: string;
   /** "Ta bort" in an item's detail: removes it, with "Ångra" (Story 3.5). */
   onRemove?: () => void;
+  /** "Viktig" in an item's detail: whether the household flagged it, and the toggle (flag-toggle.tsx). */
+  flagged?: boolean;
+  onToggleFlag?: () => void;
   /**
    * "Fota en lista" and "Klistra in en lista" under the field of a new item: the catalog's match of names (passed down
    * from the page, AD-1) and what the list has already, for "Finns redan". Without it the sheet has no such choices.
@@ -159,6 +163,8 @@ export function CustomItemSheet({
   title,
   subtitle,
   onRemove,
+  flagged = false,
+  onToggleFlag,
   listImport: listImportProps,
 }: CustomItemSheetProps) {
   const router = useRouter();
@@ -439,6 +445,7 @@ export function CustomItemSheet({
             <Button type="submit" form={formId} fullWidth disabled={saving}>
               {saving ? "Sparar …" : item ? "Spara" : "Lägg till"}
             </Button>
+            {item && onToggleFlag ? <FlagToggle flagged={flagged} onToggle={onToggleFlag} disabled={saving} /> : null}
             {item && onRemove ? (
               <div className="mt-3 border-t border-border pt-1">
                 <Button

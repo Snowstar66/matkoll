@@ -212,6 +212,8 @@ export const errorMessages = {
   shopping_unavailable: "Det gick inte att läsa inköpslistan. Försök igen.",
   // A check that could not be saved (Story 3.4): the check goes back.
   shopping_check_failed: "Det gick inte att spara bocken.",
+  // A flag ("Viktig") that could not be saved: it goes back as it was.
+  shopping_flag_failed: "Det gick inte att spara flaggan. Försök igen.",
   // A check from a page whose plan is no longer the current one: the list is read again.
   shopping_plan_changed: "Matsedeln har bytts. Listan är uppdaterad.",
   // Own items (Story 3.5). A failed add keeps the sheet as it was; after a

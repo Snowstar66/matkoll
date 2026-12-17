@@ -92,6 +92,8 @@ const routesByTable = {
     { path: "/lista", type: "page" },
     { path: "/recept", type: "layout" },
   ],
+  // The household's "Viktig" flags on the list lines; only the list shows them.
+  shopping_flag: [{ path: "/lista", type: "page" }],
   // Pontus's own items on the shopping list (Story 3.5); only the list shows them.
   shopping_custom_item: [
     { path: "/lista", type: "page" },

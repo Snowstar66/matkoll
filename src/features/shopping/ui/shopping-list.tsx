@@ -16,7 +16,9 @@ import { ListGroup } from "@/components/list-group";
 import { ListRow } from "@/components/list-row";
 import { OfferTag } from "@/components/offer-tag";
 import type { OfferTagData } from "@/lib/offer-tag";
+import { StarIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { useToast } from "@/components/toast";
 import { SwipeRow } from "@/components/swipe-row";
 import { useConfirmDelete } from "@/components/confirm-delete";
 import { TrashButton, type TrashPress } from "@/components/trash-button";
@@ -28,9 +30,10 @@ import { errorMessages, fail, ok, type Result } from "@/lib/errors";
 import { newsKey } from "@/lib/news";
 import { noteOwnNews } from "@/lib/news-client";
 import { setChecked } from "../actions/set-checked";
+import { setFlagged } from "../actions/set-flagged";
 import type { CheckChange } from "../domain/check";
 import type { ShoppingLine } from "../domain/compute-list";
-import { markDetailText, markLabel, noMarks, shownMark, type LineMarks } from "../domain/line-marks";
+import { lineDetailByText, markLabel, noMarks, shownMark, type LineMarks } from "../domain/line-marks";
 import { isNewLine, noAddedAt, type LineAddedAt } from "../domain/line-news";
 import { splitOfferNote } from "../domain/offer-note";
 import {
@@ -698,13 +701,37 @@ export function ShoppingList({
       question: `Ta bort ${line.label} från inköpslistan?`,
       onConfirm: () => removal.remove(line, moveFocus),
     });
+  /** "Viktig" toggled here and not yet read back from the server: by line key. */
+  const [flagChanges, setFlagChanges] = useState<Readonly<Record<string, boolean>>>({});
+  const { showToast } = useToast();
+  const toggleFlag = (line: ShoppingLine) => {
+    const next = line.flagged !== true;
+    setFlagChanges((current) => ({ ...current, [line.key]: next }));
+    const undo = () => setFlagChanges((current) => ({ ...current, [line.key]: !next }));
+    setFlagged({ key: line.key, flagged: next }).then(
+      (result) => {
+        if (result.ok) return;
+        undo();
+        showToast(result.error.message, { role: "alert" });
+      },
+      () => {
+        undo();
+        showToast(errorMessages.shopping_flag_failed, { role: "alert" });
+      },
+    );
+  };
   const lines = useMemo(
     () =>
       removal.shown.map((line) => {
         const checked = checks[checkId(planId, line.key)] ?? line.checked;
-        return checked === line.checked ? line : { ...line, checked };
+        // "Viktig": a flag just toggled shows at once; a line in the basket is bought, so it carries no flag.
+        const flagged = !checked && (flagChanges[line.key] ?? line.flagged === true);
+        if (checked === line.checked && flagged === (line.flagged === true)) return line;
+        const unflagged = { ...line, checked };
+        delete unflagged.flagged;
+        return flagged ? { ...unflagged, flagged: true as const } : unflagged;
       }),
-    [planId, removal.shown, checks],
+    [planId, removal.shown, checks, flagChanges],
   );
   // "Finns redan" in the review of a list that was photographed or pasted.
   const existingLines = useMemo(() => existingLinesOf(lines), [lines]);
@@ -1114,10 +1141,9 @@ export function ShoppingList({
               session={detail.session}
               planId={detail.planId}
               line={detail.line}
-              byLine={(() => {
-                const shown = shownMark(lines.find((line) => line.key === detail.line.key) ?? detail.line, marks);
-                return shown ? markDetailText(shown) : undefined;
-              })()}
+              flagged={lines.find((line) => line.key === detail.line.key)?.flagged === true}
+              onToggleFlag={() => toggleFlag(lines.find((line) => line.key === detail.line.key) ?? detail.line)}
+              byLine={lineDetailByText(shownMark(lines.find((line) => line.key === detail.line.key) ?? detail.line, marks), addedAt[detail.line.key])}
               dishTitles={plan?.dishTitles ?? {}}
               searchIngredients={searchIngredients}
               onRemove={removeAfterAsking}
@@ -1322,6 +1348,7 @@ export function ShoppingLineRow({
       {/* UX-20: an item from an offer shows the price as an OfferTag after the name, read together with it. */}
       {offer ? <OfferTag tag={{ name: offer.name, price: offer.price }} priceOnly className="ml-1.5" /> : offerTag ? <OfferTag tag={offerTag} priceOnly className="ml-1.5" /> : null}
       {/* "Ny" (Pontus 2026-11-04): the "Egen" label's shape in mint; said in srStatus, so hidden here. */}
+      {line.flagged ? <StarIcon size={16} className="ml-1.5 inline-block align-text-bottom" /> : null}
       {isNew ? (
         <span aria-hidden="true" data-testid="line-new" className="ml-1.5 inline-block rounded-xs bg-mint px-1.5 py-px align-middle text-badge text-mint-ink">
           Ny
@@ -1343,7 +1370,7 @@ export function ShoppingLineRow({
     oneLine: true,
     crossedOut: line.checked,
     // The strike-through, said: "Grädde 3 dl, i korgen"; and who else did it: "…, i korgen, bockad av Martina".
-    srStatus: [line.checked ? "i korgen" : null, isNew ? "ny" : null, mark ? markLabel(mark) : null].filter(Boolean).join(", ") || undefined,
+    srStatus: [line.checked ? "i korgen" : null, line.flagged ? "viktig" : null, isNew ? "ny" : null, mark ? markLabel(mark) : null].filter(Boolean).join(", ") || undefined,
     leading: (
       <CheckCircle
         checked={line.checked}

@@ -20,6 +20,7 @@ export function StartScreen({
   onAlbum,
   onTonight,
   slot,
+  saved,
 }: {
   people: readonly Person[];
   chosenIds: ReadonlySet<string>;
@@ -31,12 +32,28 @@ export function StartScreen({
   onTonight: () => void;
   /** A quiet link the route layer puts under the button ("Inte på plats än? Sök restauranger"); features do not import each other (AD-1). */
   slot?: ReactNode;
+  /** The menu kept from last time ("Senaste menyn"): open it again, or clear it. */
+  saved?: { title: string; when: string; onOpen: () => void; onClear: () => void } | null;
 }) {
   return (
     <div className="flex min-h-[calc(100dvh-var(--tab-bar-height)-1rem)] flex-1 flex-col gap-4 desktop:min-h-[calc(100dvh-4rem)]" data-testid="menu-start">
       <TopBack href="/matsedel">Matsedel</TopBack>
       <Headline sub="Fota menyn, så förklarar jag rätterna och föreslår något åt var och en.">Tolka menyn</Headline>
       <CompanyRows people={people} chosenIds={chosenIds} onToggle={onToggle} />
+      {saved ? (
+        <div className="flex items-center gap-2 rounded-lg bg-surface py-2 pr-2 pl-4" data-testid="menu-saved">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-meta text-ink-2">Senaste menyn · {saved.when}</span>
+            <span className="truncate text-row-title text-ink">{saved.title}</span>
+          </span>
+          <TextLink data-testid="menu-saved-open" className="font-semibold text-sky-ink" onClick={saved.onOpen}>
+            Öppna
+          </TextLink>
+          <TextLink data-testid="menu-saved-clear" onClick={saved.onClear}>
+            Rensa
+          </TextLink>
+        </div>
+      ) : null}
       {tonightCount > 0 ? (
         <Chip selected={false} onClick={onTonight} count={tonightCount} className="self-start">
           Ikväll

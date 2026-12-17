@@ -18,6 +18,8 @@ import {
   suggestDishesAnswerCompact,
   suggestOfferIdeasFixture,
   type AiRecipe,
+  type WordItem,
+  type WordLanguage,
 } from "../schemas";
 import { fromCompactDish } from "../compact-dish";
 import { reportUsage } from "../usage";
@@ -399,6 +401,30 @@ function mockDishExplanation(input: ExplainDishInput): ExplainDishResult {
   };
 }
 
+/** readWords without a model: a few fixed things per language with boxes, so the photo with its labels can be tried. */
+const mockWords: Record<WordLanguage, WordItem[]> = {
+  en: [
+    { word: "table", swedish: "bord", box: { left: 0.1, top: 0.55, width: 0.5, height: 0.3 } },
+    { word: "chair", swedish: "stol", box: { left: 0.62, top: 0.5, width: 0.22, height: 0.35 } },
+    { word: "window", swedish: "fönster", box: { left: 0.3, top: 0.08, width: 0.35, height: 0.3 } },
+  ],
+  es: [
+    { word: "la mesa", swedish: "bord", box: { left: 0.1, top: 0.55, width: 0.5, height: 0.3 } },
+    { word: "la silla", swedish: "stol", box: { left: 0.62, top: 0.5, width: 0.22, height: 0.35 } },
+    { word: "la ventana", swedish: "fönster", box: { left: 0.3, top: 0.08, width: 0.35, height: 0.3 } },
+  ],
+  de: [
+    { word: "der Tisch", swedish: "bord", box: { left: 0.1, top: 0.55, width: 0.5, height: 0.3 } },
+    { word: "der Stuhl", swedish: "stol", box: { left: 0.62, top: 0.5, width: 0.22, height: 0.35 } },
+    { word: "das Fenster", swedish: "fönster", box: { left: 0.3, top: 0.08, width: 0.35, height: 0.3 } },
+  ],
+  fr: [
+    { word: "la table", swedish: "bord", box: { left: 0.1, top: 0.55, width: 0.5, height: 0.3 } },
+    { word: "la chaise", swedish: "stol", box: { left: 0.62, top: 0.5, width: 0.22, height: 0.35 } },
+    { word: "la fenêtre", swedish: "fönster", box: { left: 0.3, top: 0.08, width: 0.35, height: 0.3 } },
+  ],
+};
+
 /** explainWorth without a model: fixed Swedish sentences around the name, so the sheet and its states can be tried. */
 function mockWorthExplanation(input: ExplainWorthInput): ExplainWorthResult {
   return {
@@ -568,6 +594,7 @@ function countingCalls(service: AiService): AiService {
     categorizeThings: counted(service.categorizeThings),
     explainDish: counted(service.explainDish),
     explainWorth: counted(service.explainWorth),
+    readWords: counted(service.readWords),
     summarizeCard: counted(service.summarizeCard),
   };
 }
@@ -777,6 +804,10 @@ function createMockService(dir: string, { delayMs = 0 }: MockOptions): AiService
       const name = normalizeInputText({ text: input.name });
       for (const [text, code] of errors) if (name.includes(text)) return fail(code);
       return ok(mockWorthExplanation(input));
+    },
+    async readWords(input, signal) {
+      if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");
+      return ok({ words: structuredClone(mockWords[input.language]) });
     },
     async summarizeCard(input, signal) {
       if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");

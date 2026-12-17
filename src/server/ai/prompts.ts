@@ -9,6 +9,7 @@ import matchOffersPrompt from "./prompts/match-offers.md?raw";
 import mergeThingsPrompt from "./prompts/merge-things.md?raw";
 import locateThingPrompt from "./prompts/locate-thing.md?raw";
 import explainWorthPrompt from "./prompts/explain-worth.md?raw";
+import readWordsPrompt from "./prompts/read-words.md?raw";
 import summarizeCardPrompt from "./prompts/summarize-card.md?raw";
 import parseRecipePrompt from "./prompts/parse-recipe.md?raw";
 import suggestDishesPrompt from "./prompts/suggest-dishes.md?raw";
@@ -33,6 +34,7 @@ export const prompts = {
   analyzeImage: analyzeImagePrompt,
   locateThing: locateThingPrompt,
   explainWorth: explainWorthPrompt,
+  readWords: readWordsPrompt,
   summarizeCard: summarizeCardPrompt,
   listThings: listThingsPrompt,
   listThingsWorth: listThingsWorthPrompt,

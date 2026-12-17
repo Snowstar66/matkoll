@@ -34,10 +34,10 @@ describe("OptionSettings", () => {
     expect(window.localStorage.getItem("livskoll-option-phoneCamera")).toBe("1");
   });
 
-  it("has the sections Laga mat, Planera veckan, Näring, Äta ute, Förrådet and Dagens, with the Näring switches off by default", () => {
+  it("has the sections Laga mat, Planera veckan, Näring, Äta ute, Förrådet, Språk and Dagens, with the Näring switches off by default", () => {
     render(<OptionSettings areasEnabled={false} />);
     const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
-    expect(headings).toEqual(["Laga mat", "Planera veckan", "Näring", "Äta ute", "Förrådet", "Dagens"]);
+    expect(headings).toEqual(["Laga mat", "Planera veckan", "Näring", "Äta ute", "Förrådet", "Språk", "Dagens"]);
     const show = screen.getByRole("switch", { name: /^Visa näring/ });
     expect(show).toHaveAttribute("aria-checked", "false");
     expect(show).toHaveAccessibleDescription("Tallriken, märken och veckans rad");
@@ -82,7 +82,7 @@ describe("OptionSettings", () => {
         }
       />,
     );
-    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Laga mat", "Planera veckan", "Näring", "Äta ute", "Förrådet", "Dagens", "Delade recept"]);
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Laga mat", "Planera veckan", "Näring", "Äta ute", "Förrådet", "Språk", "Dagens", "Delade recept"]);
     const note = screen.getByText("Gäller bara den här enheten.");
     expect(note.compareDocumentPosition(screen.getByTestId("after")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const show = within(screen.getByTestId("after")).getByRole("switch", { name: /^Visa delade recept/ });

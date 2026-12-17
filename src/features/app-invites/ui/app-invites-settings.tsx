@@ -18,7 +18,10 @@ import {
   type AppInvite,
   appInviteLink,
   appInviteShareText,
+  activeDaysText,
   appInviteStatusText,
+  dataAmountText,
+  lastActiveText,
   formatAppInviteCode,
   isPlausibleEmail,
 } from "../domain/app-invite";
@@ -176,6 +179,13 @@ export function AppInvitesSettings({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-row-title font-normal text-ink">{item.email}</span>
                   <span className="truncate text-meta text-ink-2">{appInviteStatusText(item, nowDate, inviteValidUntil)}</span>
+                  {item.usage ? (
+                    <span className="text-meta text-ink-2" data-testid="app-invite-usage">
+                      {lastActiveText(item.usage.lastActiveAt, nowDate)} · {activeDaysText(item.usage)}
+                      <br />
+                      {dataAmountText(item.usage)}
+                    </span>
+                  ) : null}
                 </span>
                 <TrashButton label={`Ta bort ${item.email}`} onPress={() => askRemove(item)} />
               </li>

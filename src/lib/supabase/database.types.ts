@@ -815,6 +815,26 @@ isOneToOne: false
       referencedColumns: ["id","household_id"]
     }
                   ]
+                },"shopping_flag": {
+                  Row: {
+                    "created_at": string,"household_id": string,"id": string,"line_key": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shopping_flag_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "household"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"shopping_line_override": {
                   Row: {
                     "amount": number | null,"base_amount": number | null,"created_at": string,"hidden": boolean,"household_id": string,"id": string,"line_key": string,"meal_plan_id": string,"updated_at": string,"user_id": string | null
@@ -1204,7 +1224,7 @@ isOneToOne: false
                            },
 "app_invites":
 { Args: Record<PropertyKey, never>; Returns: {
-              "accepted": boolean,"created_at": string,"email": string,"expires_at": string,"id": string
+              "accepted": boolean,"active_days_30": number,"ai_calls_30": number,"created_at": string,"email": string,"expires_at": string,"id": string,"last_active_at": string,"meal_plans": number,"pantry_items": number,"recipes": number,"shopping_items": number,"things": number
             }[]
                            },
 "apply_pantry_inventory":

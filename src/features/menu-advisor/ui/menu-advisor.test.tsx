@@ -1192,3 +1192,39 @@ describe("a menu handed in by the route layer", () => {
     expect(readMenuText).not.toHaveBeenCalled();
   });
 });
+
+describe("the last menu is kept", () => {
+  it("is back, with the choices made, after the screen was left and opened again", async () => {
+    const u = user();
+    const first = render(<MenuAdvisor />);
+    await toAnswer(u);
+    first.unmount();
+
+    render(<MenuAdvisor />);
+    expect(await screen.findByTestId("menu-answer")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Senaste menyn on the start after backing out, and Rensa removes it for good", async () => {
+    const u = user();
+    const first = render(<MenuAdvisor />);
+    await toAnswer(u);
+    await u.click(screen.getByRole("button", { name: /Tolka menyn|Matsedel|Tillbaka/ }));
+    expect(await screen.findByTestId("menu-saved")).toHaveTextContent("Taverna Mock");
+
+    await u.click(screen.getByTestId("menu-saved-clear"));
+    expect(screen.queryByTestId("menu-saved")).not.toBeInTheDocument();
+    first.unmount();
+
+    render(<MenuAdvisor />);
+    expect(await screen.findByTestId("menu-start")).toBeInTheDocument();
+    expect(screen.queryByTestId("menu-saved")).not.toBeInTheDocument();
+  });
+
+  it("ignores a kept copy that is not what the app wrote", async () => {
+    localStorage.setItem("livskoll-menu-saved-v1", JSON.stringify({ v: 1, stage: "answer", reading: { menu: {} } }));
+    render(<MenuAdvisor />);
+    expect(await screen.findByTestId("menu-start")).toBeInTheDocument();
+    expect(screen.queryByTestId("menu-saved")).not.toBeInTheDocument();
+  });
+});
