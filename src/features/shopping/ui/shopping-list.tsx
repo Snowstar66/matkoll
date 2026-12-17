@@ -696,6 +696,8 @@ export function ShoppingList({
   // then removes at once for 60 s after every removal. "Ångra" stays. The window is the list's own
   // ("shopping-list"): a removal on Matvaror or the meal plan never opens it.
   const { requestDelete, dialog: deleteDialog } = useConfirmDelete({ graceKey: "shopping-list" });
+  // "Ta bort viktiga" / "Ta bort övriga" at the end of the list: always asks (it is many at once), and "Ångra" takes them all back.
+  const { requestDelete: requestBulkDelete, dialog: bulkDialog } = useConfirmDelete();
   const removeAfterAsking = (line: ShoppingLine, moveFocus: boolean) =>
     requestDelete({
       question: `Ta bort ${line.label} från inköpslistan?`,
@@ -768,6 +770,17 @@ export function ShoppingList({
   const shownLines = useMemo(() => lines.filter((line) => matchesListFilter(line, filter)), [lines, filter]);
   // The lines left, per category; the checked ones are in I korgen, in the same category order.
   const groups = useMemo(() => groupByCategory(shownLines.filter((line) => !line.checked)), [shownLines]);
+  const flaggedLeft = shownLines.filter((line) => !line.checked && line.flagged === true);
+  const unflaggedLeft = shownLines.filter((line) => !line.checked && line.flagged !== true);
+  const removeMany = (which: "flagged" | "unflagged") => {
+    const chosen = which === "flagged" ? flaggedLeft : unflaggedLeft;
+    requestBulkDelete({
+      question: which === "flagged" ? `Ta bort ${chosen.length} ${chosen.length === 1 ? "viktig vara" : "viktiga varor"}?` : `Ta bort ${chosen.length} ${chosen.length === 1 ? "vara" : "varor"} utan stjärna?`,
+      detail: which === "flagged" ? "De stjärnmarkerade varorna som inte är i korgen tas bort. Du kan ångra direkt efteråt." : "Allt som inte är stjärnmarkerat och inte i korgen tas bort. Du kan ångra direkt efteråt.",
+      undoable: true,
+      onConfirm: () => chosen.forEach((line) => removal.remove(line, false)),
+    });
+  };
   const leftKeys = groups.flatMap(({ lines: categoryLines }) => categoryLines.map((line) => line.key));
   const inBasket = useMemo(
     () => groupByCategory(shownLines.filter((line) => line.checked)).flatMap(({ lines: categoryLines }) => categoryLines),
@@ -1103,6 +1116,19 @@ export function ShoppingList({
               {/* Story 19.2: "Så funkar det" lives in Hjälp och tips, under Inköpslista. */}
             </div>
           ) : null}
+          {flaggedLeft.length > 0 ? (
+            // The two big clean-ups, short, at the very end: what is starred, or everything that is not (never what is in the basket).
+            <div className="flex flex-col items-center" data-testid="bulk-remove">
+              <Button variant="text" onClick={() => removeMany("flagged")} data-testid="remove-flagged">
+                {`Ta bort viktiga (${flaggedLeft.length})`}
+              </Button>
+              {unflaggedLeft.length > 0 ? (
+                <Button variant="text" onClick={() => removeMany("unflagged")} data-testid="remove-unflagged">
+                  {`Ta bort övriga (${unflaggedLeft.length})`}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {staplesSkipped > 0 ? (
             // Basvaror (Pontus 2026-11-02): left out silently, said once, small, at the end.
             <p data-testid="staples-footer" className="text-center text-meta text-ink-3">
@@ -1134,6 +1160,7 @@ export function ShoppingList({
             <ExportSheet state={basket.sheet} onCopy={basket.copyAgain} onClose={basket.closeSheet} />
           ) : null}
           {deleteDialog}
+          {bulkDialog}
           {/* Mounted from the first tap on a name, and kept, so it can close with its animation. */}
           {detail ? (
             <LineDetailSheet

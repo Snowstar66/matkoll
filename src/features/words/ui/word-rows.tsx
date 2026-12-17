@@ -4,6 +4,7 @@ import { Chip, ChipRow } from "@/components/chip";
 import { TrashButton } from "@/components/trash-button";
 import { type HideMode, isShown } from "../domain/cards";
 import { languageLabels, type WordLanguage } from "../domain/words";
+import { SpeakButton } from "./speak-button";
 
 // The words of a card or of the table, with one side hideable to practise: hide the Swedish word and guess it from the
 // word, or hide the word and guess it from the Swedish. A hidden side is opened one row at a time with a tap, or all at
@@ -59,6 +60,7 @@ export function WordRows({
   onOpen,
   onRemove,
   showLanguage = false,
+  speakLanguage,
   testId = "words-list",
 }: {
   lines: readonly Line[];
@@ -67,6 +69,8 @@ export function WordRows({
   onOpen: (key: string) => void;
   onRemove?: (key: string) => void;
   showLanguage?: boolean;
+  /** Puts a "Lyssna" button on each line, reading the word in this language. */
+  speakLanguage?: WordLanguage;
   testId?: string;
 }) {
   return (
@@ -82,6 +86,7 @@ export function WordRows({
               <Side shown={isShown(mode, "swedish", line.key, opened)} text={line.swedish} hiddenLabel={`Visa svenskan för ${line.word}`} onOpen={() => onOpen(line.key)} />
             </span>
           </span>
+          {speakLanguage && line.word !== "–" ? <SpeakButton word={line.word} language={speakLanguage} /> : null}
           {onRemove ? <TrashButton label={`Ta bort ${line.word}`} onPress={() => onRemove(line.key)} /> : null}
         </li>
       ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WordRow } from "./cards";
-import { answer, comeBackAfter, currentCard, isFinished, missedRows, progress, shuffled, startDeck, summaryText } from "./practice";
+import { answer, comeBackAfter, currentCard, isFinished, missedRows, progress, shuffled, stars, startDeck, summaryText } from "./practice";
 
 const row = (word: string): WordRow => ({ key: `es:${word}`, cardId: "c", cardTitle: "Köket", language: "es", word, swedish: word.toUpperCase(), box: null, hasPhoto: false });
 const rows = ["a", "b", "c", "d", "e", "f"].map(row);
@@ -60,5 +60,30 @@ describe("a deck", () => {
     expect(isFinished(deck)).toBe(true);
     expect(summaryText(deck)).toBe("Det fanns inga ord att öva på.");
     expect(answer(deck, true)).toBe(deck);
+  });
+});
+
+describe("the streak and the stars", () => {
+  it("counts the words known in a row, breaks on a miss and remembers the best", () => {
+    let deck = startDeck(rows.slice(0, 4), keep);
+    deck = answer(answer(deck, true), true);
+    expect([deck.streak, deck.bestStreak]).toEqual([2, 2]);
+    deck = answer(deck, false);
+    expect([deck.streak, deck.bestStreak]).toEqual([0, 2]);
+    deck = answer(deck, true);
+    expect([deck.streak, deck.bestStreak]).toEqual([1, 2]);
+  });
+
+  it("gives three stars for nearly all at the first try, two for most, one otherwise, none for an empty round", () => {
+    const play = (count: number, missed: number) => {
+      let deck = startDeck(rows.slice(0, count), keep);
+      for (let at = 0; at < count; at++) deck = answer(deck, at >= missed);
+      while (!isFinished(deck)) deck = answer(deck, true);
+      return stars(deck);
+    };
+    expect(play(6, 0)).toBe(3);
+    expect(play(6, 2)).toBe(2);
+    expect(play(6, 5)).toBe(1);
+    expect(stars(startDeck([], keep))).toBe(0);
   });
 });

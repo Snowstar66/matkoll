@@ -1494,7 +1494,7 @@ export const readWordsAnswer = z.object({
         box: z
           .array(z.number())
           .nullable()
-          .describe("[x1, y1, x2, y2] runt en av sakerna i tusendelar, heltal 0–1000 av bildens bredd och höjd från övre vänstra hörnet, inte pixlar; null bara om det inte syns"),
+          .describe("[x1, y1, x2, y2] tätt runt en av sakerna i tusendelar, heltal 0–1000 av bildens bredd och höjd från övre vänstra hörnet, inte pixlar; alltid med"),
       }),
     )
     .describe("Sakerna på bilden, en gång per sort även om det finns flera lika, tom lista om inget syns"),
@@ -1502,13 +1502,14 @@ export const readWordsAnswer = z.object({
 
 /**
  * One glosa: its name in each of the four languages (an empty text when the model left one out), its Swedish name and
- * where it is in the photo (`null` when the model gave no sound box).
+ * where it is in the photo.
  */
-export type WordItem = { swedish: string; words: Record<WordLanguage, string>; box: ThingBox | null };
+export type WordItem = { swedish: string; words: Record<WordLanguage, string>; box: ThingBox };
 
 /**
  * The answer with every text cleaned to one line and cut, an entry without a Swedish name or without any word left out,
- * a thing named twice (the same Swedish name) kept once, at most maxWords. Counts only, never the words.
+ * a thing without a sound box left out (every word is marked in the photo), a thing named twice (the same Swedish name)
+ * kept once, at most maxWords. Counts only, never the words.
  */
 export function parseWords(answer: z.output<typeof readWordsAnswer>): { words: WordItem[]; dropped: number } {
   const seen = new Set<string>();
@@ -1519,12 +1520,13 @@ export function parseWords(answer: z.output<typeof readWordsAnswer>): { words: W
     const swedish = clean(entry.svenska);
     const named: Record<WordLanguage, string> = { en: clean(entry.engelska), es: clean(entry.spanska), de: clean(entry.tyska), fr: clean(entry.franska) };
     const key = swedish.toLowerCase();
-    if (swedish === "" || wordLanguages.every((language) => named[language] === "") || seen.has(key) || words.length >= maxWords) {
+    const box = boxFromThousandths(entry.box);
+    if (swedish === "" || box === null || wordLanguages.every((language) => named[language] === "") || seen.has(key) || words.length >= maxWords) {
       dropped += 1;
       continue;
     }
     seen.add(key);
-    words.push({ swedish, words: named, box: boxFromThousandths(entry.box) });
+    words.push({ swedish, words: named, box });
   }
   return { words, dropped };
 }

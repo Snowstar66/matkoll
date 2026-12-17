@@ -13,6 +13,9 @@ export type Deck = {
   missed: ReadonlySet<string>;
   /** How many times "Kunde den" was answered (a missed word counts once it is known). */
   known: number;
+  /** "Kunde den" in a row right now, and the most in a row so far (the flame). */
+  streak: number;
+  bestStreak: number;
 };
 
 /** A word that was not known comes back after this many other cards (or at the end, when fewer are left). */
@@ -29,7 +32,7 @@ export function shuffled<T>(items: readonly T[], random: () => number = Math.ran
 }
 
 export function startDeck(rows: readonly WordRow[], random: () => number = Math.random): Deck {
-  return { queue: shuffled(rows, random), total: rows.length, firstTry: new Set(), missed: new Set(), known: 0 };
+  return { queue: shuffled(rows, random), total: rows.length, firstTry: new Set(), missed: new Set(), known: 0, streak: 0, bestStreak: 0 };
 }
 
 export const isFinished = (deck: Deck) => deck.queue.length === 0;
@@ -43,16 +46,24 @@ export function answer(deck: Deck, knew: boolean): Deck {
   if (!front) return deck;
   if (knew) {
     const firstTry = deck.missed.has(front.key) ? deck.firstTry : new Set([...deck.firstTry, front.key]);
-    return { ...deck, queue: rest, firstTry, known: deck.known + 1 };
+    const streak = deck.streak + 1;
+    return { ...deck, queue: rest, firstTry, known: deck.known + 1, streak, bestStreak: Math.max(deck.bestStreak, streak) };
   }
   const queue = [...rest];
   queue.splice(Math.min(comeBackAfter, queue.length), 0, front);
-  return { ...deck, queue, missed: new Set([...deck.missed, front.key]) };
+  return { ...deck, queue, missed: new Set([...deck.missed, front.key]), streak: 0 };
 }
 
 /** How far the person has come: words known out of all of them. */
 export function progress(deck: Deck): { done: number; total: number } {
   return { done: deck.known, total: deck.total };
+}
+
+/** One to three stars for a round: by how many words were known at the first try. Nothing to practise gives none. */
+export function stars(deck: Deck): 0 | 1 | 2 | 3 {
+  if (deck.total === 0) return 0;
+  const share = deck.firstTry.size / deck.total;
+  return share >= 0.9 ? 3 : share >= 0.6 ? 2 : 1;
 }
 
 /** The line shown at the end: "Du kunde 7 av 10 direkt." */
