@@ -3,24 +3,30 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ok, type Result } from "@/lib/errors";
 import { saveOption } from "@/lib/options";
+import { openCardStore, resetCardStore } from "./card-store";
+import { cardFrom } from "../domain/cards";
+import { writeSavedWords } from "../domain/words";
 import { WordsScreen } from "./words-screen";
 
-// The screen: off without the Tillval, then a language, a photo, the labels in the photo and the saved words. The photo is
-// not decoded here (downscaleImage is mocked) and the route is a mocked fetch.
+// The screen: off without the Tillval, then a language, a photo, the labels in the photo, a card kept, the list of cards,
+// the table with a side hidden, and Öva. The photo is not decoded here (downscaleImage is mocked), the route is a mocked
+// fetch, and the cards go to the store in memory (jsdom has no IndexedDB).
 
 const downscaleImage = vi.fn<(file: Blob) => Promise<Result<Blob>>>();
 vi.mock("@/lib/downscale-image", () => ({ downscaleImage: (file: Blob) => downscaleImage(file) }));
 
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+const box = { left: 0.1, top: 0.5, width: 0.4, height: 0.3 };
 const words = [
-  { word: "la mesa", swedish: "bord", box: { left: 0.1, top: 0.5, width: 0.4, height: 0.3 } },
+  { word: "la mesa", swedish: "bord", box },
   { word: "la silla", swedish: "stol", box: { left: 0.6, top: 0.5, width: 0.2, height: 0.3 } },
   { word: "la lámpara", swedish: "lampa", box: null },
 ];
 
 beforeEach(() => {
   localStorage.clear();
+  resetCardStore();
   saveOption("wordLearning", true);
   downscaleImage.mockReset().mockResolvedValue(ok(new Blob(["jpeg"], { type: "image/jpeg" })));
   fetchMock.mockReset().mockImplementation(() => Promise.resolve(answer({ ok: true, data: { words } })));
@@ -31,6 +37,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const photo = () => new File(["x"], "rum.jpg", { type: "image/jpeg" });
+
+/** A card already kept, as an earlier visit would have left it. */
+async function keep(id: string, title: string, at: string, list: [string, string][] = [["la mesa", "bord"], ["la silla", "stol"]], language: "es" | "fr" = "es") {
+  const store = await openCardStore();
+  await store.save(cardFrom({ id, title, language, at, hasPhoto: true, words: list.map(([word, swedish]) => ({ word, swedish, box })) }), new Blob(["jpeg"]));
+}
+
+async function readAPhoto(u: ReturnType<typeof userEvent.setup>) {
+  await u.upload(await screen.findByTestId("words-file"), photo());
+  await screen.findByTestId("words-save-card");
+}
 
 describe("Glosor", () => {
   it("is off by default and says where to turn it on", async () => {
@@ -55,7 +72,7 @@ describe("Glosor", () => {
     const u = userEvent.setup();
     render(<WordsScreen />);
     await u.click(await screen.findByRole("radio", { name: "Franska" }));
-    await u.upload(screen.getByTestId("words-file"), photo());
+    await readAPhoto(u);
     const labels = await screen.findAllByTestId("words-label");
     // Two words have a box and are in the photo; the third is only in the list.
     expect(labels.map((label) => label.getAttribute("aria-label"))).toEqual(["la mesa, bord", "la silla, stol"]);
@@ -68,28 +85,11 @@ describe("Glosor", () => {
   it("shows the Swedish word when a label is tapped", async () => {
     const u = userEvent.setup();
     render(<WordsScreen />);
-    await u.upload(await screen.findByTestId("words-file"), photo());
+    await readAPhoto(u);
     const [first] = await screen.findAllByTestId("words-label");
     expect(first).not.toHaveTextContent("bord");
     await u.click(first!);
     expect(first).toHaveTextContent("bord");
-  });
-
-  it("saves words to a list on the phone, one by one or all, and takes them away again", async () => {
-    const u = userEvent.setup();
-    const first = render(<WordsScreen />);
-    await u.upload(await screen.findByTestId("words-file"), photo());
-    await u.click(await screen.findByRole("button", { name: "Spara la mesa" }));
-    expect(within(screen.getByTestId("words-saved")).getByText("la mesa")).toBeInTheDocument();
-    await u.click(screen.getByTestId("words-save-all"));
-    expect(within(screen.getByTestId("words-saved")).getAllByRole("listitem")).toHaveLength(3);
-    first.unmount();
-
-    render(<WordsScreen />);
-    const list = await screen.findByTestId("words-saved");
-    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
-    await u.click(within(list).getByRole("button", { name: "Ta bort la silla" }));
-    await waitFor(() => expect(within(screen.getByTestId("words-saved")).getAllByRole("listitem")).toHaveLength(2));
   });
 
   it("says so when nothing could be named, and when the model could not be reached", async () => {
@@ -102,5 +102,187 @@ describe("Glosor", () => {
     fetchMock.mockImplementationOnce(() => Promise.reject(new Error("offline")));
     await u.upload(screen.getByTestId("words-file"), photo());
     await waitFor(() => expect(screen.getByRole("alert")).not.toHaveTextContent("inget tydligt"));
+  });
+});
+
+describe("the cards", () => {
+  it("keeps a reading as a card with a title, lists it, and it is still there on the next visit", async () => {
+    const u = userEvent.setup();
+    const first = render(<WordsScreen />);
+    await readAPhoto(u);
+    const title = screen.getByLabelText("Rubrik på kortet");
+    await u.clear(title);
+    await u.type(title, "Vårt kök");
+    await u.click(screen.getByTestId("words-save-card"));
+    expect(await screen.findByTestId("words-saved-note")).toBeInTheDocument();
+    expect(screen.getByTestId("words-tab-cards")).toHaveTextContent("1");
+
+    await u.click(screen.getByTestId("words-tab-cards"));
+    const row = await screen.findByTestId("words-card-row");
+    expect(row).toHaveTextContent("Vårt kök");
+    expect(row).toHaveTextContent("Spanska · 3 ord");
+    first.unmount();
+
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    expect(await screen.findByText("Vårt kök")).toBeInTheDocument();
+  });
+
+  it("says what a card is for when there is none", async () => {
+    const u = userEvent.setup();
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    expect(await screen.findByTestId("words-no-cards")).toHaveTextContent("Spara kort");
+  });
+
+  it("opens a card, renames it in place and takes one word off it", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByTestId("words-card-row"));
+    expect(await screen.findByTestId("words-photo")).toBeInTheDocument();
+
+    const title = screen.getByLabelText("Rubrik");
+    await u.clear(title);
+    await u.type(title, "Matrummet");
+    await u.tab();
+    await u.click(screen.getByRole("button", { name: "Ta bort la mesa" }));
+    await waitFor(() => expect(within(screen.getByTestId("words-list")).getAllByRole("listitem")).toHaveLength(1));
+
+    await u.click(screen.getByTestId("words-card-back"));
+    expect(await screen.findByTestId("words-card-row")).toHaveTextContent("Matrummet");
+    expect(screen.getByTestId("words-card-row")).toHaveTextContent("1 ord");
+  });
+
+  it("takes a card away after asking, with its photo", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByTestId("words-card-row"));
+    await u.click(screen.getByTestId("words-card-delete"));
+    await u.click(await screen.findByRole("button", { name: /^Ta bort$/ }));
+    expect(await screen.findByTestId("words-no-cards")).toBeInTheDocument();
+    expect(await (await openCardStore()).list()).toEqual([]);
+  });
+
+  it("moves words saved one by one in the first version into a card", async () => {
+    const u = userEvent.setup();
+    writeSavedWords([{ word: "la mesa", swedish: "bord", language: "es", savedAt: "2026-12-01T10:00:00Z" }]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    expect(await screen.findByTestId("words-card-row")).toHaveTextContent("Sparade ord, spanska");
+    expect(localStorage.getItem("livskoll-words-saved-v1")).toBe("[]");
+  });
+});
+
+describe("the table", () => {
+  it("has every word of every card once, and the language chips only when there are several", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    await keep("k2", "Vardagsrummet", "2026-12-11T10:00:00Z", [["la mesa", "bord"], ["el sofá", "soffa"]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    expect(await screen.findByTestId("words-count")).toHaveTextContent("3 ord");
+    expect(screen.queryByRole("button", { name: "Alla språk" })).not.toBeInTheDocument();
+  });
+
+  it("filters on a language and groups the words under the cards' titles", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    await keep("k2", "Café", "2026-12-11T10:00:00Z", [["la table", "bord"]], "fr");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    await u.click(await screen.findByRole("button", { name: "Franska" }));
+    expect(screen.getByTestId("words-count")).toHaveTextContent("1 ord");
+    await u.click(screen.getByRole("button", { name: "Alla språk" }));
+    await u.click(screen.getByTestId("words-group"));
+    expect(screen.getByRole("heading", { name: "Café" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Köket" })).toBeInTheDocument();
+  });
+
+  it("hides the Swedish word until a row is tapped, then all at once with Visa alla", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    const table = await screen.findByTestId("words-all");
+    expect(within(table).getByText("bord")).toBeInTheDocument();
+
+    await u.click(screen.getByRole("radio", { name: "Göm svenskan" }));
+    expect(within(table).queryByText("bord")).not.toBeInTheDocument();
+    // The words stay in sight; the two Swedish words are closed.
+    expect(within(table).getByText("la mesa")).toBeInTheDocument();
+    expect(within(table).getAllByTestId("words-hidden")).toHaveLength(2);
+
+    await u.click(within(table).getByRole("button", { name: "Visa svenskan för la mesa" }));
+    expect(within(table).getByText("bord")).toBeInTheDocument();
+    expect(within(table).queryByText("stol")).not.toBeInTheDocument();
+
+    await u.click(screen.getByTestId("words-reveal-all"));
+    expect(within(table).getByText("stol")).toBeInTheDocument();
+    expect(screen.queryByTestId("words-reveal-all")).not.toBeInTheDocument();
+  });
+
+  it("can hide the word instead, to guess it from the Swedish", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    await u.click(await screen.findByRole("radio", { name: "Göm ordet" }));
+    const table = screen.getByTestId("words-all");
+    expect(within(table).queryByText("la mesa")).not.toBeInTheDocument();
+    expect(within(table).getByText("bord")).toBeInTheDocument();
+  });
+});
+
+describe("Öva", () => {
+  it("goes through the words, brings a missed one back and ends with how many were known at once", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z", [["la mesa", "bord"], ["la silla", "stol"]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    await u.click(await screen.findByTestId("words-practice-table"));
+
+    expect(screen.getByTestId("words-progress")).toHaveTextContent("0 av 2 klara");
+    // The first card is not known; the answer is shown only after "Visa svaret".
+    expect(screen.queryByTestId("words-answer")).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("words-turn"));
+    expect(screen.getByTestId("words-answer")).toBeInTheDocument();
+    await u.click(screen.getByTestId("words-not-yet"));
+    expect(screen.getByTestId("words-progress")).toHaveTextContent("0 av 2 klara");
+
+    // The other card, then the missed one again: both known.
+    for (let step = 0; step < 2; step++) {
+      await u.click(screen.getByTestId("words-turn"));
+      await u.click(screen.getByTestId("words-knew"));
+    }
+    expect(await screen.findByTestId("words-practice-done")).toBeInTheDocument();
+    expect(screen.getByTestId("words-summary")).toHaveTextContent(/Du kunde 1 av 2 direkt\.|Du kunde alla 2 direkt/);
+    await u.click(screen.getByTestId("words-practice-exit"));
+    expect(await screen.findByTestId("words-table")).toBeInTheDocument();
+  });
+
+  it("marks the thing in the photo when the card has one, and gives the Swedish word as a hint on request", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z", [["la mesa", "bord"]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByTestId("words-card-row"));
+    await u.click(await screen.findByTestId("words-practice-card"));
+    expect(await screen.findByTestId("words-highlight")).toBeInTheDocument();
+    expect(screen.queryByTestId("words-hint")).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("words-show-hint"));
+    expect(screen.getByTestId("words-hint")).toHaveTextContent("bord");
+  });
+
+  it("shows the Swedish word instead when the word has no photo to show", async () => {
+    const u = userEvent.setup();
+    writeSavedWords([{ word: "la mesa", swedish: "bord", language: "es", savedAt: "2026-12-01T10:00:00Z" }]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    await u.click(await screen.findByTestId("words-practice-table"));
+    expect(await screen.findByTestId("words-front-swedish")).toHaveTextContent("bord");
   });
 });
