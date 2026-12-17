@@ -845,46 +845,52 @@ test("an own item's detail changes it in place, keeping its id and check", async
 });
 
 // Story 13.1 (back 2026-11-07): the list asks before the first removal, then every removal within 60 s goes at once.
-test("the bin asks first, then removes at once for 60 s, and asks again after that", async ({ page }) => {
+// The bin is gone (2026-12-17): the removal is a swipe to the left, and the star sits where the bin was.
+test("the swipe asks first, then removes at once for 60 s, and asks again after that", async ({ page }) => {
   await page.clock.install();
   await seedCustomItems([{ label: "diskmedel" }, { label: "tvättmedel" }, { label: "svamp" }, { label: "mjölk" }]);
   await seedChecks([]);
   await page.goto("/lista");
-  const bin = (name: string) => page.getByRole("button", { name: `Ta bort ${name}`, exact: true });
-  const box = await bin("diskmedel").boundingBox();
+  const row = (name: string) => page.getByTestId("shopping-line").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
+  const line = (name: string) => page.getByRole("checkbox", { name, exact: true });
+  const remove = async (name: string) => {
+    await swipeLeft(page, row(name));
+    await page.getByRole("button", { name: `Svep bort ${name}`, exact: true }).click();
+  };
+  const box = await page.getByRole("button", { name: "Viktig diskmedel", exact: true }).boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
 
   // The first time: a question; Avbryt keeps the line and starts no window.
-  await bin("diskmedel").click();
+  await remove("diskmedel");
   await expect(removalQuestion(page, "diskmedel")).toBeVisible();
   await expect(removalQuestion(page, "diskmedel")).not.toContainText("Det går inte att ångra");
   await removalQuestion(page, "diskmedel").getByRole("button", { name: "Avbryt" }).click();
   await expect(removalQuestion(page, "diskmedel")).toHaveCount(0);
-  await expect(bin("diskmedel")).toHaveCount(1);
+  await expect(line("diskmedel")).toHaveCount(1);
 
   await page.clock.runFor(1000);
-  await bin("diskmedel").click();
+  await remove("diskmedel");
   await confirmRemoval(page, "diskmedel");
-  await expect(bin("diskmedel")).toHaveCount(0);
+  await expect(line("diskmedel")).toHaveCount(0);
   await expect(toast(page)).toContainText("Tog bort Diskmedel.");
   await expect(toast(page).getByRole("button", { name: "Ångra" })).toBeVisible();
 
-  // Within the window no question, and the window starts again (a second pointer press within 400 ms is ignored on purpose).
+  // Within the window no question, and the window starts again.
   await page.clock.runFor(30_000);
-  await actionsAnswered(page, 1, () => bin("tvättmedel").click());
+  await actionsAnswered(page, 1, () => remove("tvättmedel"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(bin("tvättmedel")).toHaveCount(0);
+  await expect(line("tvättmedel")).toHaveCount(0);
 
   // 59 s after that removal: still no question.
   await page.clock.runFor(59_000);
-  await actionsAnswered(page, 1, () => bin("svamp").click());
+  await actionsAnswered(page, 1, () => remove("svamp"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(bin("svamp")).toHaveCount(0);
+  await expect(line("svamp")).toHaveCount(0);
 
   // 61 s without a removal: the list asks again.
   await page.clock.runFor(61_000);
-  await bin("mjölk").click();
+  await remove("mjölk");
   await expect(removalQuestion(page, "mjölk")).toBeVisible();
   await removalQuestion(page, "mjölk").getByRole("button", { name: "Avbryt" }).click();
 });
