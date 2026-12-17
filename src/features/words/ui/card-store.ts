@@ -1,4 +1,4 @@
-import { cardFrom, newestFirst, type WordCard } from "../domain/cards";
+import { cardFrom, newestFirst, normalizeCard, type WordCard } from "../domain/cards";
 import { languageLabels, readSavedWords, wordLanguages, writeSavedWords } from "../domain/words";
 
 // Where the cards are kept: IndexedDB on this phone (a photo is far too big for localStorage). Two object stores, the
@@ -82,8 +82,9 @@ function createIdbStore(db: IDBDatabase): CardStore {
   return {
     persistent: true,
     async list() {
-      const all = await request<WordCard[]>(db.transaction(cardsStore, "readonly").objectStore(cardsStore).getAll());
-      return newestFirst(all);
+      const all = await request<unknown[]>(db.transaction(cardsStore, "readonly").objectStore(cardsStore).getAll());
+      // Cards kept by the first version (one language) are read in today's shape.
+      return newestFirst(all.map(normalizeCard).filter((card): card is WordCard => card !== null));
     },
     async save(card, photo) {
       const tx = db.transaction([cardsStore, photosStore], "readwrite");
@@ -95,8 +96,8 @@ function createIdbStore(db: IDBDatabase): CardStore {
     async update(card) {
       const tx = db.transaction(cardsStore, "readwrite");
       const store = tx.objectStore(cardsStore);
-      const have = await request<WordCard | undefined>(store.get(card.id));
-      if (have) store.put({ ...card, hasPhoto: have.hasPhoto });
+      const have = await request<{ hasPhoto?: boolean } | undefined>(store.get(card.id));
+      if (have) store.put({ ...card, hasPhoto: have.hasPhoto === true });
       await done(tx);
     },
     async photo(id) {
@@ -147,8 +148,7 @@ export async function migrateLooseWords(store: CardStore, at: string = new Date(
     if (words.length === 0) continue;
     const card = cardFrom({
       title: `Sparade ord, ${languageLabels[language].toLowerCase()}`,
-      language,
-      words: words.map((entry) => ({ word: entry.word, swedish: entry.swedish, box: null })),
+      words: words.map((entry) => ({ swedish: entry.swedish, words: { [language]: entry.word }, box: null })),
       at,
       hasPhoto: false,
     });

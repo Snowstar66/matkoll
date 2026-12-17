@@ -1478,16 +1478,19 @@ export const maxWords = 30;
 export const maxWordChars = 60;
 
 /**
- * What the model answers to readWords: the things in the photo, one entry per kind of thing, each with its name in the
- * chosen language, its Swedish name and where it is. Types and fields only, so strict JSON schemas take it; each entry
+ * What the model answers to readWords: the things in the photo, one entry per kind of thing, each with its name in all
+ * four languages, its Swedish name and where it is. Types and fields only, so strict JSON schemas take it; each entry
  * is checked on its own (parseWords).
  */
 export const readWordsAnswer = z.object({
   words: z
     .array(
       z.object({
-        ord: z.string().describe("Sakens namn på det valda språket, i grundform och singular, med artikel där språket har det, t.ex. la mesa, der Tisch, table"),
         svenska: z.string().describe("Sakens namn på svenska, kort, utan artikel, t.ex. bord"),
+        engelska: z.string().describe("Sakens namn på engelska, i grundform och singular, utan artikel, t.ex. table"),
+        spanska: z.string().describe("Sakens namn på spanska, i grundform och singular, med artikel, t.ex. la mesa"),
+        tyska: z.string().describe("Sakens namn på tyska, i grundform och singular, med artikel, t.ex. der Tisch"),
+        franska: z.string().describe("Sakens namn på franska, i grundform och singular, med artikel, t.ex. la table"),
         box: z
           .array(z.number())
           .nullable()
@@ -1497,27 +1500,31 @@ export const readWordsAnswer = z.object({
     .describe("Sakerna på bilden, en gång per sort även om det finns flera lika, tom lista om inget syns"),
 });
 
-/** One glosa: the word in the chosen language, its Swedish name and where it is in the photo (`null` when the model gave no sound box). */
-export type WordItem = { word: string; swedish: string; box: ThingBox | null };
+/**
+ * One glosa: its name in each of the four languages (an empty text when the model left one out), its Swedish name and
+ * where it is in the photo (`null` when the model gave no sound box).
+ */
+export type WordItem = { swedish: string; words: Record<WordLanguage, string>; box: ThingBox | null };
 
 /**
- * The answer with every text cleaned to one line and cut, an entry without a word or a Swedish name left out, a thing
- * named twice (the same Swedish name, or the same word) kept once, at most maxWords. Counts only, never the words.
+ * The answer with every text cleaned to one line and cut, an entry without a Swedish name or without any word left out,
+ * a thing named twice (the same Swedish name) kept once, at most maxWords. Counts only, never the words.
  */
 export function parseWords(answer: z.output<typeof readWordsAnswer>): { words: WordItem[]; dropped: number } {
   const seen = new Set<string>();
   const words: WordItem[] = [];
   let dropped = 0;
   for (const entry of answer.words) {
-    const word = cutCodePoints(cleanModelText(entry.ord), maxWordChars).trim();
-    const swedish = cutCodePoints(cleanModelText(entry.svenska), maxWordChars).trim();
-    const keys = [`s:${swedish.toLowerCase()}`, `w:${word.toLowerCase()}`];
-    if (word === "" || swedish === "" || keys.some((key) => seen.has(key)) || words.length >= maxWords) {
+    const clean = (text: string) => cutCodePoints(cleanModelText(text), maxWordChars).trim();
+    const swedish = clean(entry.svenska);
+    const named: Record<WordLanguage, string> = { en: clean(entry.engelska), es: clean(entry.spanska), de: clean(entry.tyska), fr: clean(entry.franska) };
+    const key = swedish.toLowerCase();
+    if (swedish === "" || wordLanguages.every((language) => named[language] === "") || seen.has(key) || words.length >= maxWords) {
       dropped += 1;
       continue;
     }
-    keys.forEach((key) => seen.add(key));
-    words.push({ word, swedish, box: boxFromThousandths(entry.box) });
+    seen.add(key);
+    words.push({ swedish, words: named, box: boxFromThousandths(entry.box) });
   }
   return { words, dropped };
 }

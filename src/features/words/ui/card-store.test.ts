@@ -4,7 +4,7 @@ import { cardFrom } from "../domain/cards";
 import { savedWordsStorageKey, writeSavedWords } from "../domain/words";
 import { createMemoryStore, migrateLooseWords } from "./card-store";
 
-const card = (id: string, at: string, title = id) => cardFrom({ id, title, language: "es", words: [{ word: "la mesa", swedish: "bord", box: null }], at, hasPhoto: true });
+const card = (id: string, at: string, title = id) => cardFrom({ id, title, words: [{ swedish: "bord", words: { es: "la mesa" }, box: null }], at, hasPhoto: true });
 
 beforeEach(() => localStorage.clear());
 

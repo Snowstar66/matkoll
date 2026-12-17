@@ -8,6 +8,10 @@ export type WordLanguage = (typeof wordLanguages)[number];
 /** The names the language chips show, in Swedish. */
 export const languageLabels: Record<WordLanguage, string> = { en: "Engelska", es: "Spanska", de: "Tyska", fr: "Franska" };
 
+/** The short names for the chips, where room is tight (Swedish abbreviations), and the country's flag beside them. */
+export const languageShort: Record<WordLanguage, string> = { en: "En", es: "Sp", de: "Ty", fr: "Fr" };
+export const languageFlags: Record<WordLanguage, string> = { en: "🇬🇧", es: "🇪🇸", de: "🇩🇪", fr: "🇫🇷" };
+
 export const defaultLanguage: WordLanguage = "es";
 
 export const isWordLanguage = (value: unknown): value is WordLanguage => typeof value === "string" && (wordLanguages as readonly string[]).includes(value);
@@ -15,8 +19,17 @@ export const isWordLanguage = (value: unknown): value is WordLanguage => typeof 
 /** A box as fractions of the photo, as the port gives it. */
 export type WordBox = { left: number; top: number; width: number; height: number };
 
-/** One word of a reading: in the chosen language, in Swedish, and where it is in the photo (`null` when the model gave no box). */
-export type ShownWord = { word: string; swedish: string; box: WordBox | null };
+/** A thing's name in each language it is known in; a language that is missing or empty has no name yet. */
+export type Translations = Partial<Record<WordLanguage, string>>;
+
+/** The name in `language`, or `null` when there is none. */
+export function wordIn(entry: { words: Translations }, language: WordLanguage): string | null {
+  const text = entry.words[language]?.trim();
+  return text ? text : null;
+}
+
+/** One word of a reading: its name in every language, in Swedish, and where it is in the photo (`null` when the model gave no box). */
+export type ShownWord = { swedish: string; words: Translations; box: WordBox | null };
 
 /**
  * Where a word's label sits in the photo, in percent from its top left corner: the middle of the box, kept far enough
@@ -34,8 +47,8 @@ export function labelSpot(box: WordBox): { left: number; top: number } {
  * The words of a reading in the order of the photo (top to bottom, then left to right) for the labels, so two labels
  * that meet are drawn in a steady order. Words without a box come last.
  */
-export function inPhotoOrder(words: readonly ShownWord[]): ShownWord[] {
-  const rank = (word: ShownWord) => (word.box ? word.box.top * 10 + word.box.left : Infinity);
+export function inPhotoOrder<T extends { box: WordBox | null }>(words: readonly T[]): T[] {
+  const rank = (word: T) => (word.box ? word.box.top * 10 + word.box.left : Infinity);
   return [...words].sort((a, b) => rank(a) - rank(b));
 }
 

@@ -8,14 +8,24 @@ import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
 import type { CardStore } from "./card-store";
 import { allRows, cleanTitle, dayLabel, type HideMode, maxTitleChars, type WordCard, type WordRow, withoutWord } from "../domain/cards";
-import { languageLabels } from "../domain/words";
+import { type WordLanguage, wordIn } from "../domain/words";
+import { LanguageChips } from "./language-chips";
 import { LabelledPhoto, usePhotoUrl } from "./photos";
 import { HideControls, WordRows } from "./word-rows";
 
-/** One card: its photo with the words on it, its title (changed in place), its words (each can go) and "Öva". */
+/**
+ * One card: its photo with the words on it, its title (changed in place), its words (each can go) and "Öva". The words
+ * are shown in the chosen language, which can be changed here without reading the photo again; "Föregående" and "Nästa"
+ * go to the card before and after it in the list (`null` for a button that has nowhere to go).
+ */
 export function CardView({
   card,
   store,
+  language,
+  onLanguage,
+  position,
+  onPrev,
+  onNext,
   onBack,
   onChanged,
   onDeleted,
@@ -23,6 +33,11 @@ export function CardView({
 }: {
   card: WordCard;
   store: CardStore;
+  language: WordLanguage;
+  onLanguage: (language: WordLanguage) => void;
+  position: { index: number; total: number };
+  onPrev: (() => void) | null;
+  onNext: (() => void) | null;
   onBack: () => void;
   onChanged: (card: WordCard) => void;
   onDeleted: (id: string) => void;
@@ -51,7 +66,7 @@ export function CardView({
     if (cleaned !== card.title) void change({ ...card, title: cleaned });
   }
 
-  const lines = card.words.map((entry) => ({ key: entry.word, word: entry.word, swedish: entry.swedish }));
+  const lines = card.words.map((entry) => ({ key: entry.swedish, word: wordIn(entry, language) ?? "–", swedish: entry.swedish }));
   const closed = mode === "none" ? 0 : lines.filter((line) => !opened.has(line.key)).length;
 
   return (
@@ -60,10 +75,20 @@ export function CardView({
         <Button variant="compact" onClick={onBack} data-testid="words-card-back">
           ‹ Kort
         </Button>
-        <span className="text-meta text-ink-2">
-          {languageLabels[card.language]} · {dayLabel(card.createdAt)}
-        </span>
+        <span className="text-meta text-ink-2">{dayLabel(card.createdAt)}</span>
       </div>
+      <div className="flex items-center justify-between gap-3" data-testid="words-card-nav">
+        <Button variant="compact" onClick={onPrev ?? undefined} disabled={onPrev === null} aria-label="Föregående kort" data-testid="words-card-prev">
+          ‹ Föregående
+        </Button>
+        <span className="text-meta text-ink-2" data-testid="words-card-position">
+          {position.index + 1} av {position.total}
+        </span>
+        <Button variant="compact" onClick={onNext ?? undefined} disabled={onNext === null} aria-label="Nästa kort" data-testid="words-card-next">
+          Nästa ›
+        </Button>
+      </div>
+      <LanguageChips language={language} onChange={onLanguage} />
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="words-card-title">Rubrik</FieldLabel>
         <Input
@@ -77,7 +102,7 @@ export function CardView({
           }}
         />
       </div>
-      {url ? <LabelledPhoto url={url} words={card.words} /> : null}
+      {url ? <LabelledPhoto url={url} words={card.words} language={language} /> : null}
       {error ? <Notice role="alert">{error}</Notice> : null}
       {lines.length > 0 ? (
         <>
@@ -97,7 +122,7 @@ export function CardView({
             onOpen={(key) => setOpened((current) => new Set([...current, key]))}
             onRemove={(key) => void change(withoutWord(card, key))}
           />
-          <Button fullWidth onClick={() => onPractice(allRows([card]))} data-testid="words-practice-card">
+          <Button fullWidth onClick={() => onPractice(allRows([card], language))} data-testid="words-practice-card">
             Öva det här kortet
           </Button>
         </>

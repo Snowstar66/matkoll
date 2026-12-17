@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
+import { LanguageChips } from "./language-chips";
 import { CameraIcon } from "@/components/icons";
 import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
@@ -15,7 +16,7 @@ import { maxPlacePhotoSide } from "@/lib/images";
 import { useOption } from "@/lib/use-option";
 import { type CardStore, migrateLooseWords, openCardStore } from "./card-store";
 import { allRows, cardFrom, cleanTitle, defaultTitle, type HideMode, maxCards, maxTitleChars, newestFirst, type WordCard, type WordRow } from "../domain/cards";
-import { languageLabels, readLanguage, type ShownWord, type WordLanguage, wordLanguages, writeLanguage } from "../domain/words";
+import { readLanguage, type ShownWord, type WordLanguage, wordIn, writeLanguage } from "../domain/words";
 import { CardView } from "./card-view";
 import { CardsList } from "./cards-list";
 import { LabelledPhoto } from "./photos";
@@ -23,8 +24,9 @@ import { Practice } from "./practice";
 import { HideControls, WordRows } from "./word-rows";
 import { WordTable } from "./word-table";
 
-// Glosor (Tillval, off by default): take a photo of a room or anything else, pick one of four languages, and the things in
-// it are named right in the photo, once per kind. A reading can be kept as a card (the photo, a title and the words); the
+// Glosor (Tillval, off by default): take a photo of a room or anything else, and the things in it are named in all four
+// languages at once, once per kind; the language chips choose which one is written right in the photo, and can be
+// changed at any time without reading the photo again. A reading can be kept as a card (the photo, a title and the words); the
 // cards are listed, can be opened, renamed and removed, and every word of every card is in the table, where the Swedish
 // word or the word can be hidden to practise. "Öva" goes through the words one at a time. Everything is kept on this
 // phone (IndexedDB); the reading is POST /api/words/read, and the photo is sent only for that.
@@ -32,13 +34,14 @@ import { WordTable } from "./word-table";
 const noopSubscribe = () => () => {};
 
 type Tab = "photo" | "cards" | "table";
-type Reading = { blob: Blob; url: string; language: WordLanguage; words: ShownWord[]; savedId: string | null };
+type Reading = { blob: Blob; url: string; words: ShownWord[]; savedId: string | null };
 
 const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
 function ReadingResult({
   reading,
+  language,
   title,
   onTitle,
   onSave,
@@ -48,6 +51,7 @@ function ReadingResult({
   onShowCard,
 }: {
   reading: Reading;
+  language: WordLanguage;
   title: string;
   onTitle: (title: string) => void;
   onSave: () => void;
@@ -58,11 +62,11 @@ function ReadingResult({
 }) {
   const [mode, setMode] = useState<HideMode>("none");
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const lines = reading.words.map((word) => ({ key: word.word, word: word.word, swedish: word.swedish }));
+  const lines = reading.words.map((entry) => ({ key: entry.swedish, word: wordIn(entry, language) ?? "–", swedish: entry.swedish }));
   const closed = mode === "none" ? 0 : lines.filter((line) => !opened.has(line.key)).length;
   return (
     <section className="flex flex-col gap-3" aria-label="Orden i bilden">
-      <LabelledPhoto url={reading.url} words={reading.words} />
+      <LabelledPhoto url={reading.url} words={reading.words} language={language} />
       {reading.savedId ? (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-mint px-4 py-2" role="status" data-testid="words-saved-note">
           <span className="text-body text-mint-ink">Sparat som kort.</span>
@@ -82,7 +86,7 @@ function ReadingResult({
         </div>
       )}
       <h2 className="text-section-label text-ink-2">
-        {languageLabels[reading.language]}, {reading.words.length} ord
+        {reading.words.length} ord
       </h2>
       <HideControls
         mode={mode}
@@ -168,7 +172,7 @@ export function WordsScreen() {
     );
   }
 
-  const wordCount = allRows(cards).length;
+  const wordCount = allRows(cards, language).length;
 
   function chooseLanguage(next: WordLanguage) {
     setLanguage(next);
@@ -179,7 +183,6 @@ export function WordsScreen() {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const chosen = language;
     setError(null);
     setBusy(true);
     try {
@@ -188,7 +191,6 @@ export function WordsScreen() {
       if (!small.ok) return setError(small.error.message);
       const form = new FormData();
       form.set("image", small.data, "foto.jpg");
-      form.set("language", chosen);
       const answer = await postAiForm<{ words: ShownWord[] }>("/api/words/read", form, controller.signal);
       if (request.current !== controller) return;
       // Stopped by "Avbryt": nothing to say.
@@ -197,8 +199,8 @@ export function WordsScreen() {
       if (answer.data.words.length === 0) return setError("Jag hittade inget tydligt att namnge. Prova en annan bild eller kom närmare.");
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = URL.createObjectURL(small.data);
-      setReading({ blob: small.data, url: urlRef.current, language: chosen, words: answer.data.words, savedId: null });
-      setTitle(defaultTitle(chosen, new Date().toISOString()));
+      setReading({ blob: small.data, url: urlRef.current, words: answer.data.words, savedId: null });
+      setTitle(defaultTitle(new Date().toISOString()));
       setSaveError(null);
     } finally {
       if (request.current === controller) {
@@ -223,7 +225,7 @@ export function WordsScreen() {
     try {
       const kept = await downscaleImage(reading.blob, { maxSide: 1280, quality: 0.72 });
       const at = new Date().toISOString();
-      const card = cardFrom({ title: cleanTitle(title, defaultTitle(reading.language, at)), language: reading.language, words: reading.words, at, hasPhoto: true });
+      const card = cardFrom({ title: cleanTitle(title, defaultTitle(at)), words: reading.words, at, hasPhoto: true });
       await store.save(card, kept.ok ? kept.data : reading.blob);
       setCards((current) => newestFirst([card, ...current]));
       setReading((current) => (current ? { ...current, savedId: card.id } : current));
@@ -241,7 +243,8 @@ export function WordsScreen() {
   }
 
   const openCamera = () => (touch && camera.current ? camera : picker).current?.click();
-  const openCard = cards.find((card) => card.id === openId) ?? null;
+  const openIndex = cards.findIndex((card) => card.id === openId);
+  const openCard = openIndex >= 0 ? cards[openIndex]! : null;
 
   if (practice && store) {
     return <Practice rows={practice} store={store} onExit={() => setPractice(null)} />;
@@ -270,14 +273,8 @@ export function WordsScreen() {
 
       {tab === "photo" ? (
         <>
-          <p className="text-body text-ink-2">Fota ett rum eller något annat. Jag skriver vad sakerna heter på språket du väljer, direkt i bilden. Tryck på ett ord för att se det på svenska.</p>
-          <ChipRow role="radiogroup" aria-label="Språk" data-testid="words-languages">
-            {wordLanguages.map((entry) => (
-              <Chip key={entry} role="radio" aria-checked={language === entry} selected={language === entry} onClick={() => chooseLanguage(entry)}>
-                {languageLabels[entry]}
-              </Chip>
-            ))}
-          </ChipRow>
+          <p className="text-body text-ink-2">Fota ett rum eller något annat. Jag skriver vad sakerna heter på alla fyra språken. Välj vilket du vill se i bilden, och byt när du vill. Tryck på ett ord för att se det på svenska.</p>
+          <LanguageChips language={language} onChange={chooseLanguage} />
           {busy ? (
             <div className="flex flex-col items-center gap-3 py-6" data-testid="words-reading">
               <AiWorking label="Läser bilden …" />
@@ -301,6 +298,7 @@ export function WordsScreen() {
             <ReadingResult
               key={reading.url}
               reading={reading}
+              language={language}
               title={title}
               onTitle={setTitle}
               onSave={() => void saveCard()}
@@ -322,6 +320,11 @@ export function WordsScreen() {
             key={openCard.id}
             card={openCard}
             store={store}
+            language={language}
+            onLanguage={chooseLanguage}
+            position={{ index: openIndex, total: cards.length }}
+            onPrev={openIndex > 0 ? () => setOpenId(cards[openIndex - 1]!.id) : null}
+            onNext={openIndex < cards.length - 1 ? () => setOpenId(cards[openIndex + 1]!.id) : null}
             onBack={() => setOpenId(null)}
             onChanged={(next) => setCards((current) => current.map((card) => (card.id === next.id ? next : card)))}
             onDeleted={(id) => {
@@ -335,7 +338,7 @@ export function WordsScreen() {
         )
       ) : null}
 
-      {tab === "table" && store ? <WordTable cards={cards} onPractice={setPractice} /> : null}
+      {tab === "table" && store ? <WordTable cards={cards} language={language} onLanguage={chooseLanguage} onPractice={setPractice} /> : null}
 
       {store && !store.persistent && tab !== "photo" ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?).</p> : null}
 

@@ -1,16 +1,16 @@
-import { languageLabels, type ShownWord, type WordBox, type WordLanguage } from "./words";
+import { isWordLanguage, type ShownWord, type Translations, type WordBox, type WordLanguage, wordIn, wordLanguages } from "./words";
 
-// Glosor: the cards and the table of words. A card is one reading kept on this phone: a title, the language, the words
-// (each with its box in the photo) and the photo itself (kept apart, in IndexedDB, see ui/card-store.ts). The table is
-// every word of every card, once per word and language. Pure, so it is tested without a browser.
+// Glosor: the cards and the table of words. A card is one reading kept on this phone: a title, the words (each with its
+// name in every language and its box in the photo) and the photo itself (kept apart, in IndexedDB, see ui/card-store.ts).
+// The language is only what is shown: the card holds them all. The table is every word of every card in the language
+// shown, once per word. Pure, so it is tested without a browser.
 
-export type CardWord = { word: string; swedish: string; box: WordBox | null };
+export type CardWord = { swedish: string; words: Translations; box: WordBox | null };
 
 /** A card without its photo. `hasPhoto` says whether the store holds one. */
 export type WordCard = {
   id: string;
   title: string;
-  language: WordLanguage;
   createdAt: string;
   words: CardWord[];
   hasPhoto: boolean;
@@ -29,9 +29,9 @@ export function dayLabel(at: string): string {
   return `${day} ${months[month - 1] ?? ""}`.trim();
 }
 
-/** The title a new card starts with: "Spanska 17 dec". */
-export function defaultTitle(language: WordLanguage, at: string): string {
-  return `${languageLabels[language]} ${dayLabel(at)}`;
+/** The title a new card starts with: "Glosor 17 dec". */
+export function defaultTitle(at: string): string {
+  return `Glosor ${dayLabel(at)}`;
 }
 
 /** A title as typed: single spaces, cut to maxTitleChars; the default when nothing is left. */
@@ -47,15 +47,49 @@ export function newId(): string {
 }
 
 /** A new card from a reading; its words are cut to what a card keeps. */
-export function cardFrom(input: { id?: string; title: string; language: WordLanguage; words: readonly ShownWord[]; at: string; hasPhoto: boolean }): WordCard {
+export function cardFrom(input: { id?: string; title: string; words: readonly ShownWord[]; at: string; hasPhoto: boolean }): WordCard {
   return {
     id: input.id ?? newId(),
-    title: cleanTitle(input.title, defaultTitle(input.language, input.at)),
-    language: input.language,
+    title: cleanTitle(input.title, defaultTitle(input.at)),
     createdAt: input.at,
-    words: input.words.map((entry) => ({ word: entry.word, swedish: entry.swedish, box: entry.box })),
+    words: input.words.map((entry) => ({ swedish: entry.swedish, words: { ...entry.words }, box: entry.box })),
     hasPhoto: input.hasPhoto,
   };
+}
+
+const isBox = (value: unknown): value is WordBox =>
+  typeof value === "object" && value !== null && ["left", "top", "width", "height"].every((key) => typeof (value as Record<string, unknown>)[key] === "number");
+
+/**
+ * A card as it was kept, in today's shape. The first cards had one language (`language`) and one word per thing
+ * (`word`); they become a thing with its name in that language only. `null` for what is not a card this code wrote.
+ */
+export function normalizeCard(raw: unknown): WordCard | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const card = raw as Record<string, unknown>;
+  if (typeof card.id !== "string" || typeof card.title !== "string" || typeof card.createdAt !== "string" || !Array.isArray(card.words)) return null;
+  const words: CardWord[] = [];
+  for (const entry of card.words as unknown[]) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.swedish !== "string") continue;
+    const names: Translations = {};
+    if (typeof item.words === "object" && item.words !== null) {
+      for (const language of wordLanguages) {
+        const text = (item.words as Record<string, unknown>)[language];
+        if (typeof text === "string" && text !== "") names[language] = text;
+      }
+    } else if (typeof item.word === "string" && isWordLanguage(card.language)) {
+      names[card.language] = item.word;
+    }
+    words.push({ swedish: item.swedish, words: names, box: isBox(item.box) ? item.box : null });
+  }
+  return { id: card.id, title: card.title, createdAt: card.createdAt, words, hasPhoto: card.hasPhoto === true };
+}
+
+/** The languages some word of the cards has a name in, in the order of the chips. */
+export function languagesIn(cards: readonly { words: readonly CardWord[] }[]): WordLanguage[] {
+  return wordLanguages.filter((language) => cards.some((card) => card.words.some((entry) => wordIn(entry, language) !== null)));
 }
 
 /** The cards, newest first. */
@@ -63,14 +97,14 @@ export function newestFirst(cards: readonly WordCard[]): WordCard[] {
   return [...cards].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
-/** The card without one word (the word is the key inside a card). */
-export function withoutWord(card: WordCard, word: string): WordCard {
-  return { ...card, words: card.words.filter((entry) => entry.word !== word) };
+/** The card without one word (the Swedish word is the key inside a card). */
+export function withoutWord(card: WordCard, swedish: string): WordCard {
+  return { ...card, words: card.words.filter((entry) => entry.swedish !== swedish) };
 }
 
 // The table ----------------------------------------------------------------------------------------------------------
 
-/** One line of the table: a word with the card it came from. */
+/** One line of the table: a word, in the language shown, with the card it came from. */
 export type WordRow = {
   key: string;
   cardId: string;
@@ -85,18 +119,20 @@ export type WordRow = {
 const rowKey = (language: WordLanguage, word: string) => `${language}:${word.trim().toLowerCase()}`;
 
 /**
- * Every word of every card, newest card first. The same word in the same language is one row, kept from the newest card
- * (it has the photo the person has most likely just seen).
+ * Every word of every card in `language`, newest card first (a word with no name in that language is left out). The same
+ * word is one row, kept from the newest card (it has the photo the person has most likely just seen).
  */
-export function allRows(cards: readonly WordCard[]): WordRow[] {
+export function allRows(cards: readonly WordCard[], language: WordLanguage): WordRow[] {
   const seen = new Set<string>();
   const rows: WordRow[] = [];
   for (const card of newestFirst(cards)) {
     for (const entry of card.words) {
-      const key = rowKey(card.language, entry.word);
+      const word = wordIn(entry, language);
+      if (word === null) continue;
+      const key = rowKey(language, word);
       if (seen.has(key)) continue;
       seen.add(key);
-      rows.push({ key, cardId: card.id, cardTitle: card.title, language: card.language, word: entry.word, swedish: entry.swedish, box: entry.box, hasPhoto: card.hasPhoto });
+      rows.push({ key, cardId: card.id, cardTitle: card.title, language, word, swedish: entry.swedish, box: entry.box, hasPhoto: card.hasPhoto });
     }
   }
   return rows;
@@ -106,12 +142,6 @@ export type RowFilter = { language: WordLanguage | null; cardId: string | null }
 
 export function filterRows(rows: readonly WordRow[], filter: RowFilter): WordRow[] {
   return rows.filter((row) => (filter.language === null || row.language === filter.language) && (filter.cardId === null || row.cardId === filter.cardId));
-}
-
-/** The languages that have a word, in the order of wordLanguages' labels (for the table's chips). */
-export function languagesIn(rows: readonly WordRow[]): WordLanguage[] {
-  const present = new Set(rows.map((row) => row.language));
-  return (Object.keys(languageLabels) as WordLanguage[]).filter((language) => present.has(language));
 }
 
 /** The rows grouped under their card's title, in the order the cards come. */
@@ -136,3 +166,4 @@ export function isShown(mode: HideMode, side: "word" | "swedish", key: string, o
   if (mode !== side) return true;
   return opened.has(key);
 }
+

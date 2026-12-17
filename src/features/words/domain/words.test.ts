@@ -34,11 +34,11 @@ describe("labelSpot", () => {
 describe("inPhotoOrder", () => {
   it("goes from the top of the photo down, with the words without a box last", () => {
     const words = [
-      { word: "c", swedish: "c", box: null },
-      { word: "b", swedish: "b", box: { left: 0.1, top: 0.6, width: 0.1, height: 0.1 } },
-      { word: "a", swedish: "a", box: { left: 0.5, top: 0.1, width: 0.1, height: 0.1 } },
+      { swedish: "c", words: {}, box: null },
+      { swedish: "b", words: {}, box: { left: 0.1, top: 0.6, width: 0.1, height: 0.1 } },
+      { swedish: "a", words: {}, box: { left: 0.5, top: 0.1, width: 0.1, height: 0.1 } },
     ];
-    expect(inPhotoOrder(words).map((entry) => entry.word)).toEqual(["a", "b", "c"]);
+    expect(inPhotoOrder(words).map((entry) => entry.swedish)).toEqual(["a", "b", "c"]);
   });
 });
 
