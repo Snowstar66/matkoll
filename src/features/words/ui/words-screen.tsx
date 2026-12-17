@@ -42,7 +42,11 @@ const noopSubscribe = () => () => {};
 
 type Reading = { url: string; language: WordLanguage; words: ShownWord[] };
 
-/** The photo with each word as a label on its thing; a tap on a label shows the Swedish word under it. */
+/**
+ * The photo with each word as a label on its thing; a tap on a label shows the Swedish word under it. The labels are
+ * see-through (and blur what is behind them a little), so the thing under a label can still be seen; an opened label,
+ * with the Swedish word, is firmer so it can be read.
+ */
 function LabelledPhoto({ reading, savedKeys }: { reading: Reading; savedKeys: ReadonlySet<string> }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -64,7 +68,7 @@ function LabelledPhoto({ reading, savedKeys }: { reading: Reading; savedKeys: Re
             aria-label={`${entry.word}, ${entry.swedish}`}
             onClick={() => setOpen(shown ? null : entry.word)}
             style={{ left: `${spot.left}%`, top: `${spot.top}%` }}
-            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-md bg-surface px-2 py-0.5 text-center text-meta leading-5 font-semibold whitespace-nowrap text-ink shadow-md outline-1 outline-border focus-visible:outline-2 focus-visible:outline-accent"
+            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-1.5 py-px text-center text-meta leading-5 font-semibold whitespace-nowrap text-ink backdrop-blur-sm outline-1 outline-border/60 focus-visible:outline-2 focus-visible:outline-accent ${shown ? "bg-surface/85" : "bg-surface/55"}`}
           >
             {entry.word}
             {saved ? <span aria-hidden="true"> ★</span> : null}
