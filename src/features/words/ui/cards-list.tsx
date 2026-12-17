@@ -2,7 +2,6 @@
 
 import type { CardStore } from "./card-store";
 import { dayLabel, type WordCard } from "../domain/cards";
-import { languageLabels } from "../domain/words";
 import { usePhotoUrl } from "./photos";
 
 function Thumb({ store, card }: { store: CardStore; card: WordCard }) {
@@ -19,7 +18,7 @@ function Thumb({ store, card }: { store: CardStore; card: WordCard }) {
   );
 }
 
-/** The saved cards, newest first, each with its photo as a small picture, its title, language and number of words. */
+/** The saved cards, newest first, each with its photo as a small picture, its title and number of words. */
 export function CardsList({ cards, store, onOpen }: { cards: readonly WordCard[]; store: CardStore; onOpen: (id: string) => void }) {
   if (cards.length === 0) {
     return (
@@ -37,7 +36,7 @@ export function CardsList({ cards, store, onOpen }: { cards: readonly WordCard[]
             <span className="min-w-0 flex-1">
               <span className="block truncate text-row-title text-ink">{card.title}</span>
               <span className="block truncate text-meta text-ink-2">
-                {languageLabels[card.language]} · {card.words.length} ord · {dayLabel(card.createdAt)}
+                {card.words.length} ord · {dayLabel(card.createdAt)}
               </span>
             </span>
             <span aria-hidden="true" className="text-ink-3">

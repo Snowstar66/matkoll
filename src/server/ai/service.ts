@@ -55,7 +55,6 @@ import {
   readWordsAnswer,
   parseWords,
   type WordItem,
-  type WordLanguage,
   wordLanguageNames,
   wordLanguages,
   parseDishExplanation,
@@ -395,14 +394,13 @@ export type ExplainWorthInput = {
   confidence: "sure" | "guess" | "unsure" | null;
 };
 
-/** What readWords gets (Glosor): a photo of anything, and the language its things are named in. */
+/** What readWords gets (Glosor): a photo of anything. Its things are named in all four languages. */
 export type ReadWordsInput = {
   /** The photo as it was resized in the browser (AD-15). Never stored or logged by the port. */
   image: ImageInput;
-  language: WordLanguage;
 };
 
-/** The things of the photo named in the language, one per kind, each with its Swedish name and where it is; possibly none. */
+/** The things of the photo named in every language, one per kind, each with its Swedish name and where it is; possibly none. */
 export type ReadWordsResult = { words: WordItem[] };
 
 /** What summarizeCard gets: the card's whole photo and the names of its föremål (one line each). Data for the model, never instructions. */
@@ -820,7 +818,7 @@ export const inputLimits = {
   explainWorth: { maxNameChars: 80, maxTipChars: 200, maxOutputTokens: 800, attemptMs: 45_000 },
   summarizeCard: { maxNames: 60, maxNameChars: 80, maxOutputTokens: 200, attemptMs: 30_000 },
   /** readWords: a word with its Swedish name and a box is about 45 tokens; 30 of them and the JSON around them fit in 2 500. */
-  words: { maxOutputTokens: 2_500, attemptMs: 60_000 },
+  words: { maxOutputTokens: 6_000, attemptMs: 60_000 },
   explain: { maxNameChars: 120, maxRestaurantChars: 80, maxSummaryChars: 400, maxIngredients: 12, maxIngredientChars: 40, maxChars: 1_500, maxOutputTokens: 800 },
   /**
    * mergeThings (Story 18.6): the lists are names, categories and where on
@@ -937,9 +935,9 @@ export function isValidExplainWorthInput(input: ExplainWorthInput): boolean {
   return isValidImage(input.image) && oneLine(input.name, limits.maxNameChars) && tipOk;
 }
 
-/** True for an image within the limits and one of the languages the words can be named in. */
+/** True for an image within the limits. */
 export function isValidReadWordsInput(input: ReadWordsInput): boolean {
-  return isValidImage(input.image) && (wordLanguages as readonly string[]).includes(input.language);
+  return isValidImage(input.image);
 }
 
 /** readWords' budget within `limits`: one attempt, of at most inputLimits.words.attemptMs, after the health check. */
@@ -2114,10 +2112,11 @@ export function explainWorthContent(input: ExplainWorthInput) {
   ];
 }
 
-/** The user message for readWords: the language in a line, then the photo as a `file` part. */
+/** The user message for readWords: the languages in a line, then the photo as a `file` part. */
 export function readWordsContent(input: ReadWordsInput) {
+  const names = wordLanguages.map((language) => wordLanguageNames[language]).join(", ");
   return [
-    { type: "text" as const, text: `Språk: ${wordLanguageNames[input.language]}. Skriv sakerna på bilden på det språket och på svenska.` },
+    { type: "text" as const, text: `Språk: ${names}. Skriv sakerna på bilden på alla språken och på svenska.` },
     { type: "file" as const, data: input.image.data, mediaType: input.image.mediaType },
   ];
 }
