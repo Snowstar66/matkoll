@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
@@ -34,7 +34,11 @@ import { WordTable } from "./word-table";
 const noopSubscribe = () => () => {};
 
 type Tab = "photo" | "cards" | "table";
-type Reading = { blob: Blob; url: string; words: ShownWord[]; savedId: string | null };
+/** One photo read: its words, the title it would get as a card, and where it is in saving. */
+type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title: string; savedId: string | null; saving: boolean; saveError: string | null };
+
+/** At most this many photos are read at once from the album. */
+const maxPhotosAtOnce = 5;
 
 const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell" };
 
@@ -42,30 +46,30 @@ const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "G
 function ReadingResult({
   reading,
   language,
-  title,
+  heading,
   onTitle,
   onSave,
-  saving,
-  saveError,
   persistent,
   onShowCard,
 }: {
   reading: Reading;
   language: WordLanguage;
-  title: string;
+  /** "Bild 2 av 3" when several photos were read at once, else `null`. */
+  heading: string | null;
   onTitle: (title: string) => void;
   onSave: () => void;
-  saving: boolean;
-  saveError: string | null;
   persistent: boolean;
   onShowCard: () => void;
 }) {
+  const titleId = useId();
+  const { title, saving, saveError } = reading;
   const [mode, setMode] = useState<HideMode>("none");
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const lines = reading.words.map((entry) => ({ key: entry.swedish, word: wordIn(entry, language) ?? "–", swedish: entry.swedish }));
   const closed = mode === "none" ? 0 : lines.filter((line) => !opened.has(line.key)).length;
   return (
-    <section className="flex flex-col gap-3" aria-label="Orden i bilden">
+    <section className="flex flex-col gap-3" aria-label={heading ? `Orden i bilden, ${heading.toLowerCase()}` : "Orden i bilden"}>
+      {heading ? <h2 className="text-section-label text-ink-2">{heading}</h2> : null}
       <LabelledPhoto url={reading.url} words={reading.words} language={language} />
       {reading.savedId ? (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-mint px-4 py-2" role="status" data-testid="words-saved-note">
@@ -76,8 +80,8 @@ function ReadingResult({
         </div>
       ) : (
         <div className="flex flex-col gap-2 rounded-lg bg-surface p-3">
-          <FieldLabel htmlFor="words-title">Rubrik på kortet</FieldLabel>
-          <Input id="words-title" value={title} maxLength={maxTitleChars} onChange={(event) => onTitle(event.target.value)} />
+          <FieldLabel htmlFor={titleId}>Rubrik på kortet</FieldLabel>
+          <Input id={titleId} value={title} maxLength={maxTitleChars} onChange={(event) => onTitle(event.target.value)} />
           <Button fullWidth onClick={onSave} disabled={saving} data-testid="words-save-card">
             {saving ? "Sparar …" : "Spara kort"}
           </Button>
@@ -97,7 +101,7 @@ function ReadingResult({
         canRevealAll={closed > 0}
         onRevealAll={() => setOpened(new Set(lines.map((line) => line.key)))}
       />
-      <WordRows lines={lines} mode={mode} opened={opened} onOpen={(key) => setOpened((current) => new Set([...current, key]))} />
+      <WordRows lines={lines} mode={mode} opened={opened} speakLanguage={language} onOpen={(key) => setOpened((current) => new Set([...current, key]))} />
     </section>
   );
 }
@@ -114,19 +118,16 @@ export function WordsScreen() {
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
-  const urlRef = useRef<string | null>(null);
+  const urlsRef = useRef<string[]>([]);
   const [tab, setTab] = useState<Tab>("photo");
   const [language, setLanguage] = useState<WordLanguage>("es");
   const [store, setStore] = useState<CardStore | null>(null);
   const [cards, setCards] = useState<WordCard[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [practice, setPractice] = useState<WordRow[] | null>(null);
-  const [reading, setReading] = useState<Reading | null>(null);
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [readings, setReadings] = useState<Reading[]>([]);
+  const [busy, setBusy] = useState<{ at: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   // What was chosen and kept last time, read after hydration only.
   useEffect(() => {
@@ -152,7 +153,7 @@ export function WordsScreen() {
   useEffect(
     () => () => {
       request.current?.abort();
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      for (const url of urlsRef.current) URL.revokeObjectURL(url);
     },
     [],
   );
@@ -179,33 +180,63 @@ export function WordsScreen() {
     writeLanguage(next);
   }
 
-  async function read(file: File) {
+  const patch = (id: string, change: Partial<Reading>) => setReadings((current) => current.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
+
+  /**
+   * Reads the photos one after the other (up to maxPhotosAtOnce), each as a reading of its own that is shown as soon as it
+   * is ready. They replace the readings of before. What could not be read is said once at the end.
+   */
+  async function read(files: File[]) {
+    const chosen = files.slice(0, maxPhotosAtOnce);
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setError(null);
-    setBusy(true);
+    let made = 0;
+    let problem: string | null = null;
+    let replaced = false;
     try {
-      const small = await downscaleImage(file, { maxSide: maxPlacePhotoSide });
-      if (controller.signal.aborted) return;
-      if (!small.ok) return setError(small.error.message);
-      const form = new FormData();
-      form.set("image", small.data, "foto.jpg");
-      const answer = await postAiForm<{ words: ShownWord[] }>("/api/words/read", form, controller.signal);
-      if (request.current !== controller) return;
-      // Stopped by "Avbryt": nothing to say.
-      if (!answer.ok && answer.error === undefined) return;
-      if (!answer.ok) return setError(answer.error.message);
-      if (answer.data.words.length === 0) return setError("Jag hittade inget tydligt att namnge. Prova en annan bild eller kom närmare.");
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = URL.createObjectURL(small.data);
-      setReading({ blob: small.data, url: urlRef.current, words: answer.data.words, savedId: null });
-      setTitle(defaultTitle(new Date().toISOString()));
-      setSaveError(null);
+      for (const [index, file] of chosen.entries()) {
+        setBusy({ at: index + 1, total: chosen.length });
+        const small = await downscaleImage(file, { maxSide: maxPlacePhotoSide });
+        if (controller.signal.aborted) return;
+        if (!small.ok) {
+          problem ??= small.error.message;
+          continue;
+        }
+        const form = new FormData();
+        form.set("image", small.data, "foto.jpg");
+        const answer = await postAiForm<{ words: ShownWord[] }>("/api/words/read", form, controller.signal);
+        if (request.current !== controller) return;
+        // Stopped by "Avbryt": nothing to say.
+        if (!answer.ok && answer.error === undefined) return;
+        if (!answer.ok) {
+          problem ??= answer.error.message;
+          continue;
+        }
+        if (answer.data.words.length === 0) {
+          problem ??= "Jag hittade inget tydligt att namnge. Prova en annan bild eller kom närmare.";
+          continue;
+        }
+        if (!replaced) {
+          for (const url of urlsRef.current) URL.revokeObjectURL(url);
+          urlsRef.current = [];
+        }
+        const url = URL.createObjectURL(small.data);
+        urlsRef.current.push(url);
+        const base = defaultTitle(new Date().toISOString());
+        const reading: Reading = { id: url, blob: small.data, url, words: answer.data.words, title: made === 0 ? base : `${base} (${made + 1})`, savedId: null, saving: false, saveError: null };
+        const first = !replaced;
+        replaced = true;
+        made += 1;
+        setReadings((current) => (first ? [reading] : [...current, reading]));
+      }
+      if (made === 0) setError(problem);
+      else if (problem !== null && chosen.length > 1) setError(`${made} av ${chosen.length} bilder lästes. ${problem}`);
     } finally {
       if (request.current === controller) {
         request.current = null;
-        setBusy(false);
+        setBusy(null);
       }
     }
   }
@@ -213,33 +244,44 @@ export function WordsScreen() {
   function cancel() {
     request.current?.abort();
     request.current = null;
-    setBusy(false);
+    setBusy(null);
   }
 
   /** "Spara kort": the photo made smaller for keeping, with the words and the title, in the store of this phone. */
-  async function saveCard() {
-    if (!reading || !store || reading.savedId || saving) return;
-    if (cards.length >= maxCards) return setSaveError(`Du har ${maxCards} kort. Ta bort något först.`);
-    setSaving(true);
-    setSaveError(null);
+  async function saveCard(reading: Reading, kept: number): Promise<boolean> {
+    if (!store || reading.savedId || reading.saving) return false;
+    if (cards.length + kept >= maxCards) {
+      patch(reading.id, { saveError: `Du har ${maxCards} kort. Ta bort något först.` });
+      return false;
+    }
+    patch(reading.id, { saving: true, saveError: null });
     try {
-      const kept = await downscaleImage(reading.blob, { maxSide: 1280, quality: 0.72 });
+      const small = await downscaleImage(reading.blob, { maxSide: 1280, quality: 0.72 });
       const at = new Date().toISOString();
-      const card = cardFrom({ title: cleanTitle(title, defaultTitle(at)), words: reading.words, at, hasPhoto: true });
-      await store.save(card, kept.ok ? kept.data : reading.blob);
+      const card = cardFrom({ title: cleanTitle(reading.title, defaultTitle(at)), words: reading.words, at, hasPhoto: true });
+      await store.save(card, small.ok ? small.data : reading.blob);
       setCards((current) => newestFirst([card, ...current]));
-      setReading((current) => (current ? { ...current, savedId: card.id } : current));
+      patch(reading.id, { savedId: card.id, saving: false });
+      return true;
     } catch {
-      setSaveError("Det gick inte att spara kortet. Försök igen.");
-    } finally {
-      setSaving(false);
+      patch(reading.id, { saving: false, saveError: "Det gick inte att spara kortet. Försök igen." });
+      return false;
+    }
+  }
+
+  /** "Spara alla kort": every photo not yet kept, one after the other. */
+  async function saveAll() {
+    let kept = 0;
+    for (const reading of readings) {
+      if (reading.savedId) continue;
+      if (await saveCard(reading, kept)) kept += 1;
     }
   }
 
   function onChosen(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
-    if (file) void read(file);
+    if (files.length > 0) void read(files);
   }
 
   const openCamera = () => (touch && camera.current ? camera : picker).current?.click();
@@ -277,7 +319,7 @@ export function WordsScreen() {
           <LanguageChips language={language} onChange={chooseLanguage} />
           {busy ? (
             <div className="flex flex-col items-center gap-3 py-6" data-testid="words-reading">
-              <AiWorking label="Läser bilden …" />
+              <AiWorking label={busy.total > 1 ? `Läser bild ${busy.at} av ${busy.total} …` : "Läser bilden …"} />
               <Button variant="quiet" onClick={cancel}>
                 Avbryt
               </Button>
@@ -285,32 +327,37 @@ export function WordsScreen() {
           ) : (
             <Button fullWidth onClick={openCamera} data-testid="words-photo-button">
               <CameraIcon size={22} />
-              {reading ? "Fota något nytt" : "Fota"}
+              {readings.length > 0 ? "Fota något nytt" : "Fota"}
             </Button>
           )}
           {!busy && touch ? (
             <Button variant="text" fullWidth onClick={() => picker.current?.click()} data-testid="words-album">
-              Välj från album
+              Välj från album (flera går bra)
             </Button>
           ) : null}
           {error ? <Notice role="alert">{error}</Notice> : null}
-          {reading && !busy ? (
-            <ReadingResult
-              key={reading.url}
-              reading={reading}
-              language={language}
-              title={title}
-              onTitle={setTitle}
-              onSave={() => void saveCard()}
-              saving={saving}
-              saveError={saveError}
-              persistent={store?.persistent ?? true}
-              onShowCard={() => {
-                setOpenId(reading.savedId);
-                setTab("cards");
-              }}
-            />
+          {!busy && readings.filter((entry) => !entry.savedId).length > 1 ? (
+            <Button variant="secondary" fullWidth onClick={() => void saveAll()} data-testid="words-save-all">
+              Spara alla kort ({readings.filter((entry) => !entry.savedId).length})
+            </Button>
           ) : null}
+          {!busy
+            ? readings.map((reading, index) => (
+                <ReadingResult
+                  key={reading.id}
+                  reading={reading}
+                  language={language}
+                  heading={readings.length > 1 ? `Bild ${index + 1} av ${readings.length}` : null}
+                  onTitle={(title) => patch(reading.id, { title })}
+                  onSave={() => void saveCard(reading, 0)}
+                  persistent={store?.persistent ?? true}
+                  onShowCard={() => {
+                    setOpenId(reading.savedId);
+                    setTab("cards");
+                  }}
+                />
+              ))
+            : null}
         </>
       ) : null}
 
@@ -334,7 +381,7 @@ export function WordsScreen() {
             onPractice={setPractice}
           />
         ) : (
-          <CardsList cards={cards} store={store} onOpen={setOpenId} />
+          <CardsList cards={cards} store={store} language={language} onOpen={setOpenId} onPractice={setPractice} />
         )
       ) : null}
 
@@ -343,7 +390,7 @@ export function WordsScreen() {
       {store && !store.persistent && tab !== "photo" ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?).</p> : null}
 
       {touch ? <input ref={camera} type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" data-testid="words-camera" className="sr-only" onChange={onChosen} /> : null}
-      <input ref={picker} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" data-testid="words-file" className="sr-only" onChange={onChosen} />
+      <input ref={picker} type="file" accept="image/*" multiple tabIndex={-1} aria-hidden="true" data-testid="words-file" className="sr-only" onChange={onChosen} />
     </div>
   );
 }

@@ -62,17 +62,23 @@ export function LabelledPhoto({ url, words, language, label = "Ditt foto, med sa
   );
 }
 
-/** The photo with everything but one thing dimmed and a ring round it: "what is this called?". */
+/**
+ * The photo with everything but one thing dimmed and a ring round it: "what is this called?". The photo is kept to a
+ * third of the screen's height (the box is drawn over a wrapper as big as the picture itself, so the ring stays on the
+ * thing), so the card, the answer and the buttons fit without scrolling.
+ */
 export function HighlightPhoto({ url, box }: { url: string; box: WordBox }) {
   return (
-    <div className="relative overflow-hidden rounded-lg bg-surface" data-testid="words-highlight">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt="Sak i fotot som du ska namnge" className="block w-full" />
-      <div
-        aria-hidden="true"
-        className="absolute rounded-md outline-[3px] outline-accent shadow-[0_0_0_9999px_var(--photo-shade)]"
-        style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }}
-      />
+    <div className="flex justify-center" data-testid="words-highlight">
+      <div className="relative inline-block max-w-full overflow-hidden rounded-lg bg-surface">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="Sak i fotot som du ska namnge" className="block max-h-[32dvh] w-auto max-w-full" />
+        <div
+          aria-hidden="true"
+          className="absolute rounded-md outline-[3px] outline-accent shadow-[0_0_0_9999px_var(--photo-shade)]"
+          style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }}
+        />
+      </div>
     </div>
   );
 }

@@ -119,6 +119,7 @@ export function CardView({
             lines={lines}
             mode={mode}
             opened={opened}
+            speakLanguage={language}
             onOpen={(key) => setOpened((current) => new Set([...current, key]))}
             onRemove={(key) => void change(withoutWord(card, key))}
           />

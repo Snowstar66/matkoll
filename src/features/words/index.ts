@@ -12,7 +12,7 @@ export {
   type WordCard,
   type WordRow,
 } from "./domain/cards";
-export { answer, currentCard, isFinished, progress, startDeck, summaryText, type Deck } from "./domain/practice";
+export { answer, currentCard, isFinished, progress, stars, startDeck, summaryText, type Deck } from "./domain/practice";
 export {
   defaultLanguage,
   inPhotoOrder,

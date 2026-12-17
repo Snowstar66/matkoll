@@ -102,6 +102,22 @@ describe("Glosor", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("reads several photos from the album one after the other, each as a reading of its own, and saves them all at once", async () => {
+    const u = userEvent.setup();
+    render(<WordsScreen />);
+    await u.upload(await screen.findByTestId("words-file"), [photo(), photo()]);
+    expect(await screen.findByRole("heading", { name: "Bild 2 av 2" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bild 1 av 2" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByTestId("words-save-card")).toHaveLength(2);
+    expect((screen.getAllByLabelText("Rubrik på kortet") as HTMLInputElement[]).map((input) => input.value)).toEqual([expect.stringMatching(/^Glosor /), expect.stringMatching(/\(2\)$/)]);
+
+    await u.click(screen.getByTestId("words-save-all"));
+    await waitFor(() => expect(screen.getByTestId("words-tab-cards")).toHaveTextContent("2"));
+    expect(screen.getAllByTestId("words-saved-note")).toHaveLength(2);
+    expect(screen.queryByTestId("words-save-all")).not.toBeInTheDocument();
+  });
+
   it("shows the Swedish word when a label is tapped", async () => {
     const u = userEvent.setup();
     render(<WordsScreen />);
@@ -226,6 +242,41 @@ describe("the cards", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("chooses several cards and practises their words together", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    await keep("k2", "Vardagsrummet", "2026-12-11T10:00:00Z", [["soffa", { es: "el sofá" }]]);
+    await keep("k3", "Badrummet", "2026-12-12T10:00:00Z", [["handduk", { es: "la toalla" }]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByTestId("words-choose"));
+    expect(screen.getByTestId("words-practice-chosen")).toBeDisabled();
+    const rows = screen.getAllByTestId("words-card-row");
+    // Newest first: Badrummet, Vardagsrummet, Köket.
+    await u.click(rows[0]!);
+    await u.click(rows[2]!);
+    expect(rows[0]).toBeChecked();
+    expect(rows[1]).not.toBeChecked();
+    expect(screen.getByTestId("words-practice-chosen")).toHaveTextContent("Öva valda (2 kort, 3 ord)");
+    await u.click(screen.getByTestId("words-practice-chosen"));
+    expect(screen.getByTestId("words-progress")).toHaveTextContent("0/3");
+  });
+
+  it("chooses all cards, and none again", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z");
+    await keep("k2", "Vardagsrummet", "2026-12-11T10:00:00Z", [["soffa", { es: "el sofá" }]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByTestId("words-choose"));
+    await u.click(screen.getByTestId("words-choose-all"));
+    expect(screen.getByTestId("words-practice-chosen")).toHaveTextContent("Öva valda (2 kort, 3 ord)");
+    await u.click(screen.getByTestId("words-choose-all"));
+    expect(screen.getByTestId("words-practice-chosen")).toHaveTextContent("Välj kort att öva på");
+    await u.click(screen.getByTestId("words-choose-done"));
+    expect(screen.queryByTestId("words-practice-chosen")).not.toBeInTheDocument();
+  });
+
   it("moves words saved one by one in the first version into a card", async () => {
     const u = userEvent.setup();
     writeSavedWords([{ word: "la mesa", swedish: "bord", language: "es", savedAt: "2026-12-01T10:00:00Z" }]);
@@ -308,13 +359,13 @@ describe("Öva", () => {
     await u.click(await screen.findByTestId("words-tab-table"));
     await u.click(await screen.findByTestId("words-practice-table"));
 
-    expect(screen.getByTestId("words-progress")).toHaveTextContent("0 av 2 klara");
+    expect(screen.getByTestId("words-progress")).toHaveTextContent("0/2");
     // The first card is not known; the answer is shown only after "Visa svaret".
     expect(screen.queryByTestId("words-answer")).not.toBeInTheDocument();
     await u.click(screen.getByTestId("words-turn"));
     expect(screen.getByTestId("words-answer")).toBeInTheDocument();
     await u.click(screen.getByTestId("words-not-yet"));
-    expect(screen.getByTestId("words-progress")).toHaveTextContent("0 av 2 klara");
+    expect(screen.getByTestId("words-progress")).toHaveTextContent("0/2");
 
     // The other card, then the missed one again: both known.
     for (let step = 0; step < 2; step++) {
@@ -325,6 +376,26 @@ describe("Öva", () => {
     expect(screen.getByTestId("words-summary")).toHaveTextContent(/Du kunde 1 av 2 direkt\.|Du kunde alla 2 direkt/);
     await u.click(screen.getByTestId("words-practice-exit"));
     expect(await screen.findByTestId("words-table")).toBeInTheDocument();
+  });
+
+  it("counts words known in a row with a flame, and gives stars at the end", async () => {
+    const u = userEvent.setup();
+    await keep("k1", "Köket", "2026-12-10T10:00:00Z", [["bord", { es: "la mesa" }], ["stol", { es: "la silla" }], ["lampa", { es: "la lámpara" }]]);
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-table"));
+    await u.click(await screen.findByTestId("words-practice-table"));
+    expect(screen.queryByTestId("words-streak")).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("words-turn"));
+    await u.click(screen.getByTestId("words-knew"));
+    expect(screen.queryByTestId("words-streak")).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("words-turn"));
+    await u.click(screen.getByTestId("words-knew"));
+    expect(screen.getByTestId("words-streak")).toHaveTextContent("🔥 2");
+    await u.click(screen.getByTestId("words-turn"));
+    await u.click(screen.getByTestId("words-knew"));
+    expect(await screen.findByTestId("words-practice-done")).toBeInTheDocument();
+    expect(screen.getByTestId("words-stars")).toHaveAccessibleName("3 av 3 stjärnor");
+    expect(screen.getByTestId("words-best-streak")).toHaveTextContent("Längsta svit: 3");
   });
 
   it("marks the thing in the photo when the card has one, and gives the Swedish word as a hint on request", async () => {

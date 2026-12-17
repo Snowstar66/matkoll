@@ -4,10 +4,10 @@ import { isValidReadWordsInput, readWordsContent } from "./service";
 
 const image = { data: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), mediaType: "image/jpeg" };
 
-const entry = (svenska: string, en: string, es: string, de: string, fr: string, box: number[] | null = null) => ({ svenska, engelska: en, spanska: es, tyska: de, franska: fr, box });
+const entry = (svenska: string, en: string, es: string, de: string, fr: string, box: number[] | null = [100, 100, 500, 500]) => ({ svenska, engelska: en, spanska: es, tyska: de, franska: fr, box });
 
 describe("parseWords (Glosor)", () => {
-  it("keeps a thing once, names it in every language, cleans each text to one line and checks the box", () => {
+  it("keeps a thing once, names it in every language, cleans each text to one line and keeps only what has a sound box", () => {
     const parsed = parseWords({
       words: [
         entry("bord", "  table\n", "la mesa", "der Tisch", "la table", [100, 500, 600, 900]),
@@ -17,14 +17,15 @@ describe("parseWords (Glosor)", () => {
         entry("fönster", "", "", "", ""),
       ],
     });
-    expect(parsed.words.map((item) => [item.swedish, item.words])).toEqual([
-      ["bord", { en: "table", es: "la mesa", de: "der Tisch", fr: "la table" }],
-      ["stol", { en: "chair", es: "la silla", de: "der Stuhl", fr: "la chaise" }],
-    ]);
+    expect(parsed.words.map((item) => [item.swedish, item.words])).toEqual([["bord", { en: "table", es: "la mesa", de: "der Tisch", fr: "la table" }]]);
     expect(parsed.words[0]!.box).toEqual({ left: 0.1, top: 0.5, width: 0.5, height: 0.4 });
-    // A box that is not reasonable is left out, never the word.
-    expect(parsed.words[1]!.box).toBeNull();
-    expect(parsed.dropped).toBe(3);
+    // Not marked in the photo (a box that is not reasonable, or none) is not a word of the photo: the duplicate, "stol",
+    // the one without a Swedish name and the one without a box or names are all dropped.
+    expect(parsed.dropped).toBe(4);
+  });
+
+  it("leaves out a thing the model gave no box for", () => {
+    expect(parseWords({ words: [entry("lampa", "lamp", "la lámpara", "die Lampe", "la lampe", null)] })).toEqual({ words: [], dropped: 1 });
   });
 
   it("keeps a thing that one language is missing for, with an empty text there", () => {

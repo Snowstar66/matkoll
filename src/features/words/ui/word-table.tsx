@@ -58,11 +58,11 @@ export function WordTable({ cards, language, onLanguage, onPractice }: { cards: 
         groupByCard(shown).map((group) => (
           <section key={group.cardId} className="flex flex-col gap-1.5" aria-label={group.title}>
             <h2 className="px-1 text-section-label text-ink-2">{group.title}</h2>
-            <WordRows lines={group.rows.map(lineOf)} mode={mode} opened={opened} onOpen={open} testId="words-group-list" />
+            <WordRows lines={group.rows.map(lineOf)} mode={mode} opened={opened} onOpen={open} speakLanguage={language} testId="words-group-list" />
           </section>
         ))
       ) : (
-        <WordRows lines={shown.map(lineOf)} mode={mode} opened={opened} onOpen={open} testId="words-all" />
+        <WordRows lines={shown.map(lineOf)} mode={mode} opened={opened} onOpen={open} speakLanguage={language} testId="words-all" />
       )}
       <Button fullWidth onClick={() => onPractice(shown)} data-testid="words-practice-table">
         Öva dessa ({shown.length})

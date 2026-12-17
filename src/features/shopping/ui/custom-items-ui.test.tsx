@@ -310,6 +310,26 @@ describe("removing an own item", () => {
     expect(setFlagged).toHaveBeenLastCalledWith({ key: expect.any(String), flagged: false });
   });
 
+  it("removes everything starred, or everything not starred, after asking once, and never what is in the basket", async () => {
+    const user = userEvent.setup();
+    const bought = own("55555555-5555-4555-8555-555555555555", "Tvättmedel", "Övrigt", true);
+    render(<ShoppingList plan={plan} lines={[coffee, disk, bought]} pantryUnavailable={false} />);
+    // Nothing starred: no clean-up buttons.
+    expect(screen.queryByTestId("bulk-remove")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Viktig diskmedel" }));
+    expect(screen.getByRole("button", { name: "Ta bort viktiga (1)" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ta bort övriga (1)" }));
+    const question = await screen.findByRole("dialog", { name: "Ta bort 1 vara utan stjärna?" });
+    await user.click(within(question).getByRole("button", { name: "Ta bort" }));
+    await waitFor(() => expect(removeCustomItem).toHaveBeenCalledTimes(1));
+    expect(removeCustomItem).toHaveBeenCalledWith(kaffeId);
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Kaffe" })).not.toBeInTheDocument());
+    // The starred one stays, and so does what is in the basket.
+    expect(screen.getByRole("checkbox", { name: "diskmedel" })).toBeInTheDocument();
+    expect(screen.queryByTestId("remove-unflagged")).not.toBeInTheDocument();
+  });
+
   it("removes the item at once, and Ångra puts it back with the same row and check", async () => {
     const user = userEvent.setup();
     render(<ShoppingList plan={plan} lines={[gradde, coffee, { ...disk, checked: true }]} pantryUnavailable={false} />);
