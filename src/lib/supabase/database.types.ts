@@ -830,7 +830,7 @@ isOneToOne: false
                     {
       foreignKeyName: "shopping_flag_household_id_fkey"
       columns: ["household_id"]
-      isOneToOne: false
+isOneToOne: false
       referencedRelation: "household"
       referencedColumns: ["id"]
     }
@@ -1224,7 +1224,7 @@ isOneToOne: false
                            },
 "app_invites":
 { Args: Record<PropertyKey, never>; Returns: {
-              "accepted": boolean,"active_days_30": number | null,"ai_calls_30": number | null,"created_at": string,"email": string,"expires_at": string,"id": string,"last_active_at": string | null,"meal_plans": number | null,"pantry_items": number | null,"recipes": number | null,"shopping_items": number | null,"things": number | null
+              "accepted": boolean,"active_days_30": number,"ai_calls_30": number,"created_at": string,"email": string,"expires_at": string,"id": string,"last_active_at": string,"meal_plans": number,"pantry_items": number,"recipes": number,"shopping_items": number,"things": number
             }[]
                            },
 "apply_pantry_inventory":
