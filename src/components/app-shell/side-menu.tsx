@@ -10,7 +10,8 @@ import { useAccount, useHasAccount, useSignOutSlots } from "./account";
 import { Avatar } from "./avatar";
 import { PenIcon } from "../icons";
 import { useShellNote } from "./note-slot";
-import { currentState, type Destination, helpDestination, helpHref, mainDestinations, settingsDestination } from "./destinations";
+import { currentState, type Destination, helpDestination, helpHref, languageDestination, mainDestinations, settingsDestination } from "./destinations";
+import { useOption } from "@/lib/use-option";
 import { badgeName, TabBadge, useBadgeCount } from "./tab-badge";
 import { appName } from "@/app/app-info";
 
@@ -84,10 +85,17 @@ function SideMenuNav({ pathname, jobRow, siteSwitch }: { pathname: string | null
         <WriteNoteRow />
         <MenuLink destination={helpDestination} pathname={pathname} to={helpHref(pathname)} />
         <MenuLink destination={settingsDestination} pathname={pathname} />
+        <LanguageRow pathname={pathname} />
         <SignOutRow />
       </div>
     </nav>
   );
+}
+
+/** Språkträning under Inställningar: only while the Tillval is on. */
+function LanguageRow({ pathname }: { pathname: string | null }) {
+  if (!useOption("wordLearning")) return null;
+  return <MenuLink destination={languageDestination} pathname={pathname} />;
 }
 
 function AccountWho() {

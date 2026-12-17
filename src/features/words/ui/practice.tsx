@@ -5,6 +5,7 @@ import { Button } from "@/components/button";
 import { StarIcon } from "@/components/icons";
 import type { CardStore } from "./card-store";
 import type { WordRow } from "../domain/cards";
+import { exampleFor, type Phrase, textIn } from "../domain/phrases";
 import { answer, currentCard, type Deck, isFinished, missedRows, progress, stars, startDeck, summaryText } from "../domain/practice";
 import { languageLabels } from "../domain/words";
 import { HighlightPhoto, usePhotoUrl } from "./photos";
@@ -14,6 +15,7 @@ import { SpeakButton } from "./speak-button";
 function Front({ store, row, hint }: { store: CardStore; row: WordRow; hint: boolean }) {
   const url = usePhotoUrl(store, row.cardId, row.hasPhoto && row.box !== null);
   const language = languageLabels[row.language].toLowerCase();
+  const ask = row.phrase ? `Hur säger man det på ${language}?` : `Vad heter det på ${language}?`;
   return (
     <div className="flex flex-col gap-2" data-testid="words-front">
       {url && row.box ? (
@@ -28,8 +30,8 @@ function Front({ store, row, hint }: { store: CardStore; row: WordRow; hint: boo
         </>
       ) : (
         <div className="flex flex-col items-center gap-1 rounded-lg bg-surface px-4 py-8 text-center">
-          <p className="text-meta text-ink-2">Vad heter det på {language}?</p>
-          <p className="text-[1.75rem] leading-9 font-semibold text-ink" data-testid="words-front-swedish">
+          <p className="text-meta text-ink-2">{ask}</p>
+          <p className={`${row.phrase ? "text-[1.375rem] leading-7" : "text-[1.75rem] leading-9"} font-semibold text-ink`} data-testid="words-front-swedish">
             {row.swedish}
           </p>
         </div>
@@ -55,12 +57,13 @@ function Stars({ earned, size }: { earned: number; size: number }) {
  * with a bar, and a flame for words known in a row. A word that was not known comes back a few cards later, until every
  * word has been known. The end gives one to three stars, the longest streak, and offers the hard ones again.
  */
-export function Practice({ rows, store, onExit }: { rows: readonly WordRow[]; store: CardStore; onExit: () => void }) {
+export function Practice({ rows, store, items = [], onExit }: { rows: readonly WordRow[]; store: CardStore; /** The phrases a word can be shown in (an example under its answer). */ items?: readonly Phrase[]; onExit: () => void }) {
   const [source, setSource] = useState<readonly WordRow[]>(rows);
   const [deck, setDeck] = useState<Deck>(() => startDeck(rows));
   const [turned, setTurned] = useState(false);
   const [hint, setHint] = useState(false);
   const front = currentCard(deck);
+  const example = front && turned && !front.phrase ? exampleFor(front.swedish, items, front.language) : null;
 
   function restart(next: readonly WordRow[]) {
     setSource(next);
@@ -138,6 +141,16 @@ export function Practice({ rows, store, onExit }: { rows: readonly WordRow[]; st
             <span className="truncate text-body text-mint-ink">{front.swedish}</span>
           </span>
           <SpeakButton word={front.word} language={front.language} className="text-mint-ink" />
+        </div>
+      ) : null}
+      {example ? (
+        <div className="flex items-center gap-1 rounded-lg bg-surface py-1.5 pr-1 pl-4" data-testid="words-example">
+          <span className="flex min-w-0 flex-col">
+            <span className="text-badge text-ink-3">Exempel</span>
+            <span className="text-body text-ink">{textIn(example, front!.language)}</span>
+            <span className="text-meta text-ink-2">{example.swedish}</span>
+          </span>
+          <SpeakButton word={textIn(example, front!.language) ?? ""} language={front!.language} />
         </div>
       ) : null}
       {front && !turned ? (

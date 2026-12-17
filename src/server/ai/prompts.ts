@@ -11,6 +11,7 @@ import locateThingPrompt from "./prompts/locate-thing.md?raw";
 import explainWorthPrompt from "./prompts/explain-worth.md?raw";
 import readWordsPrompt from "./prompts/read-words.md?raw";
 import summarizeCardPrompt from "./prompts/summarize-card.md?raw";
+import suggestPhrasesPrompt from "./prompts/suggest-phrases.md?raw";
 import parseRecipePrompt from "./prompts/parse-recipe.md?raw";
 import suggestDishesPrompt from "./prompts/suggest-dishes.md?raw";
 import suggestDishesNowPrompt from "./prompts/suggest-dishes-now.md?raw";
@@ -36,6 +37,7 @@ export const prompts = {
   explainWorth: explainWorthPrompt,
   readWords: readWordsPrompt,
   summarizeCard: summarizeCardPrompt,
+  suggestPhrases: suggestPhrasesPrompt,
   listThings: listThingsPrompt,
   listThingsWorth: listThingsWorthPrompt,
   askThings: askThingsPrompt,

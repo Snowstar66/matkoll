@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { type ReactNode, Suspense, useState } from "react";
-import { HelpIcon, SettingsIcon, ChevronRightIcon, PenIcon, UsersIcon } from "../icons";
+import { GlobeIcon, HelpIcon, SettingsIcon, ChevronRightIcon, PenIcon, UsersIcon } from "../icons";
 import { Sheet } from "../sheet";
 import { useAccount, useHasAccount, useSignOutSlots } from "./account";
 import { Avatar } from "./avatar";
 import { useShellNote } from "./note-slot";
-import { type Destination, helpDestination, helpHref as helpHrefFor, mainDestinations, settingsDestination } from "./destinations";
+import { type Destination, helpDestination, helpHref as helpHrefFor, languageDestination, mainDestinations, settingsDestination } from "./destinations";
+import { useOption } from "@/lib/use-option";
 
 /** Where "Bjud in någon" leads (UX-25): Inställningar, Medlemmar, where the code is made. */
 const inviteHref = "/installningar/medlemmar";
@@ -56,6 +57,8 @@ function AccountSheetButton({ tab }: { tab?: HeaderTab }) {
   const note = useShellNote();
   const write = note?.write ?? null;
   const [open, setOpen] = useState(false);
+  // Språkträning under Inställningar, only while the Tillval is on.
+  const languageOn = useOption("wordLearning");
   if (!account) return null;
   const from = mainDestinations.find((destination) => destination.href === tab);
   const tabLabel = from?.label;
@@ -96,6 +99,7 @@ function AccountSheetButton({ tab }: { tab?: HeaderTab }) {
             />
           ) : null}
           <SheetRow href={settingsDestination.href} Icon={SettingsIcon} label={settingsDestination.label} onClick={close} />
+          {languageOn ? <SheetRow href={languageDestination.href} Icon={GlobeIcon} label={languageDestination.label} onClick={close} /> : null}
           <SheetRow href={inviteHref} Icon={UsersIcon} label="Bjud in någon" onClick={close} />
           <SheetRow
             href={helpHref}

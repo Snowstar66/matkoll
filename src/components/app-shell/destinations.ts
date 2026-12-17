@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { AiJobKind } from "@/lib/ai-job-shape";
 import type { NewsTab } from "@/lib/news";
-import { BoxIcon, CarrotIcon, CartIcon, HelpIcon, type IconProps, MealPlanIcon, RecipesIcon, SettingsIcon } from "../icons";
+import { BoxIcon, CarrotIcon, CartIcon, GlobeIcon, HelpIcon, type IconProps, MealPlanIcon, RecipesIcon, SettingsIcon } from "../icons";
 import { BoxFilledIcon, CarrotFilledIcon, CartFilledIcon, MealPlanFilledIcon, RecipesFilledIcon } from "../icons-filled";
 
 export type Destination = {
@@ -45,6 +45,12 @@ export const mainDestinations: readonly Destination[] = [
 
 /** Settings: reached from the P button on a phone (Story 19.2), the bottom of the side menu on desktop. */
 export const settingsDestination: Destination = { href: "/installningar", label: "Inställningar", Icon: SettingsIcon };
+
+/**
+ * Språkträning (Tillval Språkträning): glosor, fraser and Öva. Not a tab: it is in the account's menu (the side menu, the P
+ * button's sheet), under Inställningar, and only while the Tillval is on.
+ */
+export const languageDestination: Destination = { href: "/sprak", label: "Språkträning", Icon: GlobeIcon };
 
 /** Hjälp och tips (Story 19.2): not a tab, so none is marked while it shows. */
 export const helpDestination: Destination = { href: "/hjalp", label: "Hjälp och tips", Icon: HelpIcon };

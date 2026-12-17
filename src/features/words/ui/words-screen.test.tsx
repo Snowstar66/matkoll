@@ -420,3 +420,93 @@ describe("Öva", () => {
     expect(await screen.findByTestId("words-front-swedish")).toHaveTextContent("bord");
   });
 });
+
+describe("Fraser", () => {
+  const openPhrases = async (u: ReturnType<typeof userEvent.setup>) => {
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-phrases"));
+    return screen.findByTestId("words-phrases");
+  };
+  const countOf = (view: HTMLElement) => Number(within(view).getByTestId("phrases-count").textContent?.match(/^\d+/)?.[0]);
+
+  it("lists the everyday phrases in the language chosen, and changes language without anything fetched", async () => {
+    const u = userEvent.setup();
+    const view = await openPhrases(u);
+    expect(within(view).getByText("¡Hola!")).toBeInTheDocument();
+    expect(within(view).getByText("Hej!")).toBeInTheDocument();
+    await u.click(within(view).getByRole("radio", { name: "Tyska" }));
+    expect(within(view).getByText("Hallo!")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("switches between phrases and words, and narrows to a theme", async () => {
+    const u = userEvent.setup();
+    const view = await openPhrases(u);
+    const all = countOf(view);
+    await u.click(within(view).getByRole("radio", { name: "Äta och dricka" }));
+    const food = countOf(view);
+    expect(food).toBeGreaterThan(5);
+    expect(food).toBeLessThan(all);
+    expect(within(view).queryByText("¡Hola!")).not.toBeInTheDocument();
+
+    await u.click(within(view).getByRole("radio", { name: /^Glosor/ }));
+    expect(within(view).getByTestId("phrases-count")).toHaveTextContent("glosor på spanska");
+    expect(within(view).getByText("el agua")).toBeInTheDocument();
+  });
+
+  it("hides the Swedish and opens it row by row, like the table", async () => {
+    const u = userEvent.setup();
+    const view = await openPhrases(u);
+    await u.click(within(view).getByRole("radio", { name: "Göm svenskan" }));
+    expect(within(view).queryByText("Hej!")).not.toBeInTheDocument();
+    await u.click(within(view).getByRole("button", { name: "Visa svenskan för ¡Hola!" }));
+    expect(within(view).getByText("Hej!")).toBeInTheDocument();
+  });
+
+  it("practises the phrases shown, asked as 'Hur säger man det' with the Swedish phrase in front", async () => {
+    const u = userEvent.setup();
+    const view = await openPhrases(u);
+    await u.click(within(view).getByRole("radio", { name: "Handla" }));
+    const shown = countOf(view);
+    await u.click(within(view).getByTestId("phrases-practice"));
+    expect(await screen.findByTestId("words-front-swedish")).toBeInTheDocument();
+    expect(screen.getByTestId("words-front")).toHaveTextContent("Hur säger man det på spanska?");
+    expect(screen.getByTestId("words-progress")).toHaveTextContent(`0/${shown}`);
+  });
+
+  it("fetches new phrases for the theme chosen, sending what is already had, and keeps them on the phone", async () => {
+    const u = userEvent.setup();
+    const fresh = { swedish: "Var kan jag hyra en cykel?", words: { en: "Where can I rent a bike?", es: "¿Dónde puedo alquilar una bicicleta?", de: "Wo kann ich ein Fahrrad mieten?", fr: "Où puis-je louer un vélo ?" } };
+    fetchMock.mockImplementationOnce(() => Promise.resolve(answer({ ok: true, data: { items: [fresh, { ...fresh, swedish: "Hej!" }] } })));
+    const first = render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-phrases"));
+    const view = await screen.findByTestId("words-phrases");
+    await u.click(within(view).getByRole("radio", { name: "Hitta och resa" }));
+    await u.click(within(view).getByTestId("phrases-fetch"));
+    expect(await within(view).findByTestId("phrases-message")).toHaveTextContent("1 nya fraser i hitta och resa");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/words/more");
+    const sent = JSON.parse(init.body as string) as { kind: string; topic: string; known: string[] };
+    expect(sent).toMatchObject({ kind: "phrases", topic: "Hitta och resa" });
+    expect(sent.known).toContain("Hej!");
+    expect(within(view).getByText("¿Dónde puedo alquilar una bicicleta?")).toBeInTheDocument();
+
+    first.unmount();
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-phrases"));
+    await u.click(await screen.findByRole("radio", { name: "Hitta och resa" }));
+    expect(await screen.findByText("¿Dónde puedo alquilar una bicicleta?")).toBeInTheDocument();
+  });
+
+  it("says when nothing new came, and when the model could not be reached", async () => {
+    const u = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => Promise.resolve(answer({ ok: true, data: { items: [] } })));
+    const view = await openPhrases(u);
+    await u.click(within(view).getByTestId("phrases-fetch"));
+    expect(await within(view).findByTestId("phrases-message")).toHaveTextContent("Inget nytt");
+    fetchMock.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+    await u.click(within(view).getByTestId("phrases-fetch"));
+    await waitFor(() => expect(within(view).getByTestId("phrases-message")).not.toHaveTextContent("Inget nytt"));
+  });
+});

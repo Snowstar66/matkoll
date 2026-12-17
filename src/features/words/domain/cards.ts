@@ -114,6 +114,8 @@ export type WordRow = {
   swedish: string;
   box: WordBox | null;
   hasPhoto: boolean;
+  /** A whole phrase (Språkträning) rather than a word: asked "Hur säger man det?" and with no photo. */
+  phrase?: boolean;
 };
 
 const rowKey = (language: WordLanguage, word: string) => `${language}:${word.trim().toLowerCase()}`;

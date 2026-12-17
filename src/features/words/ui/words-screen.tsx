@@ -6,6 +6,8 @@ import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { LanguageChips } from "./language-chips";
+import { allItems, type Phrase, readExtras, writeExtras } from "../domain/phrases";
+import { PhrasesView } from "./phrases-view";
 import { CameraIcon } from "@/components/icons";
 import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
@@ -33,14 +35,14 @@ import { WordTable } from "./word-table";
 
 const noopSubscribe = () => () => {};
 
-type Tab = "photo" | "cards" | "table";
+type Tab = "photo" | "cards" | "table" | "phrases";
 /** One photo read: its words, the title it would get as a card, and where it is in saving. */
 type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title: string; savedId: string | null; saving: boolean; saveError: string | null };
 
 /** At most this many photos are read at once from the album. */
 const maxPhotosAtOnce = 5;
 
-const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell" };
+const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
 function ReadingResult({
@@ -125,6 +127,7 @@ export function WordsScreen() {
   const [cards, setCards] = useState<WordCard[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [practice, setPractice] = useState<WordRow[] | null>(null);
+  const [extras, setExtras] = useState<Phrase[]>([]);
   const [readings, setReadings] = useState<Reading[]>([]);
   const [busy, setBusy] = useState<{ at: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +137,8 @@ export function WordsScreen() {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLanguage(readLanguage());
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setExtras(readExtras());
     void (async () => {
       const opened = await openCardStore();
       try {
@@ -174,6 +179,7 @@ export function WordsScreen() {
   }
 
   const wordCount = allRows(cards, language).length;
+  const items = allItems(extras);
 
   function chooseLanguage(next: WordLanguage) {
     setLanguage(next);
@@ -289,7 +295,7 @@ export function WordsScreen() {
   const openCard = openIndex >= 0 ? cards[openIndex]! : null;
 
   if (practice && store) {
-    return <Practice rows={practice} store={store} onExit={() => setPractice(null)} />;
+    return <Practice rows={practice} store={store} items={items} onExit={() => setPractice(null)} />;
   }
 
   return (
@@ -386,6 +392,21 @@ export function WordsScreen() {
       ) : null}
 
       {tab === "table" && store ? <WordTable cards={cards} language={language} onLanguage={chooseLanguage} onPractice={setPractice} /> : null}
+
+      {tab === "phrases" && store ? (
+        <PhrasesView
+          items={items}
+          extras={extras}
+          onExtras={(next) => {
+            setExtras(next);
+            writeExtras(next);
+          }}
+          cardWords={cards.flatMap((card) => card.words.map((entry) => entry.swedish))}
+          language={language}
+          onLanguage={chooseLanguage}
+          onPractice={setPractice}
+        />
+      ) : null}
 
       {store && !store.persistent && tab !== "photo" ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?).</p> : null}
 

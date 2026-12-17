@@ -1,11 +1,14 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { saveOption } from "@/lib/options";
 import { AccountProvider } from "./account";
 import { PageHeader } from "./page-header";
 
 const account = Promise.resolve({ name: "Pontus", email: "pontus@matkoll.local", initial: "P" });
 const signOut = { sheet: <button type="button">Logga ut</button>, menu: null };
+
+afterEach(() => localStorage.clear());
 
 describe("the P button (Story 19.2)", () => {
   it("is in the header of a tab, after the tab's own button, and opens the sheet with the account and three choices", async () => {
@@ -26,6 +29,29 @@ describe("the P button (Story 19.2)", () => {
     expect(screen.getByRole("link", { name: "Bjud in någon" })).toHaveAttribute("href", "/installningar/medlemmar");
     expect(screen.getByRole("link", { name: "Hjälp för Recept" })).toHaveAttribute("href", "/hjalp#recept");
     expect(sheet).toContainElement(screen.getByRole("button", { name: "Logga ut" }));
+  });
+
+  it("has Språkträning under Inställningar only while the Tillval is on", async () => {
+    const user = userEvent.setup();
+    const open = async () => {
+      await act(async () => {
+        render(
+          <AccountProvider account={account} signOut={signOut}>
+            <PageHeader title="Recept" tab="/recept" />
+          </AccountProvider>,
+        );
+      });
+      await user.click(await screen.findByRole("button", { name: "Konto" }));
+      await screen.findByRole("dialog");
+    };
+    await open();
+    expect(screen.queryByRole("link", { name: "Språkträning" })).not.toBeInTheDocument();
+    cleanup();
+    saveOption("wordLearning", true);
+    await open();
+    const links = screen.getAllByRole("link").map((link) => link.textContent);
+    expect(links.indexOf("Språkträning")).toBe(links.indexOf("Inställningar") + 1);
+    expect(screen.getByRole("link", { name: "Språkträning" })).toHaveAttribute("href", "/sprak");
   });
 
   it("is not in a header without a tab, nor without an account", () => {

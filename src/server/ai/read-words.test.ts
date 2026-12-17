@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseWords, wordLanguages } from "./schemas";
-import { isValidReadWordsInput, readWordsContent } from "./service";
+import { parsePhraseItems, parseWords, phraseKey, wordLanguages } from "./schemas";
+import { isValidReadWordsInput, isValidSuggestPhrasesInput, readWordsContent, suggestPhrasesText } from "./service";
 
 const image = { data: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), mediaType: "image/jpeg" };
 
@@ -50,5 +50,51 @@ describe("readWords input", () => {
     const content = readWordsContent({ image });
     expect(content[0]).toMatchObject({ type: "text", text: expect.stringMatching(/engelska.*spanska.*tyska.*franska/) });
     expect(content[1]).toMatchObject({ type: "file", mediaType: "image/jpeg" });
+  });
+});
+
+const phrase = (svenska: string, en: string, es: string, de: string, fr: string) => ({ svenska, engelska: en, spanska: es, tyska: de, franska: fr });
+
+describe("parsePhraseItems (Språkträning)", () => {
+  it("leaves out what is known, a repeat and an item missing a language, and cleans each text to one line", () => {
+    const parsed = parsePhraseItems(
+      {
+        items: [
+          phrase("Notan, tack.", "The bill, please", "La cuenta, por favor", "Die Rechnung, bitte", "L'addition, s'il vous plaît"),
+          phrase("Var kan jag hyra en cykel?\n", "Where can I rent a bike?", "¿Dónde puedo alquilar una bicicleta?", "Wo kann ich ein Fahrrad mieten?", "Où puis-je louer un vélo ?"),
+          phrase("var kan jag hyra en cykel", "x", "x", "x", "x"),
+          phrase("Vilken tid stänger ni?", "What time do you close?", "", "Wann schließen Sie?", "À quelle heure fermez-vous ?"),
+        ],
+      },
+      ["Notan, tack"],
+      "phrases",
+    );
+    expect(parsed.items.map((item) => item.swedish)).toEqual(["Var kan jag hyra en cykel?"]);
+    expect(parsed.items[0]!.words.de).toBe("Wo kann ich ein Fahrrad mieten?");
+    expect(parsed.dropped).toBe(3);
+  });
+
+  it("keeps at most 12, and compares texts without case or the punctuation at the end", () => {
+    expect(phraseKey("  Hej då!  ")).toBe("hej då");
+    const items = Array.from({ length: 20 }, (_, index) => phrase(`sak ${index}`, `a${index}`, `b${index}`, `c${index}`, `d${index}`));
+    expect(parsePhraseItems({ items }, [], "words").items).toHaveLength(12);
+  });
+});
+
+describe("suggestPhrases input", () => {
+  it("takes a known kind, a one-line theme or none, and a short list of one-line known texts", () => {
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: [] })).toBe(true);
+    expect(isValidSuggestPhrasesInput({ kind: "phrases", topic: "Äta ute", known: ["Hej!", "vatten"] })).toBe(true);
+    expect(isValidSuggestPhrasesInput({ kind: "songs" as "words", topic: null, known: [] })).toBe(false);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: "a\nb", known: [] })).toBe(false);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: ["a\nb"] })).toBe(false);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: Array.from({ length: 201 }, (_, index) => `ord${index}`) })).toBe(false);
+  });
+
+  it("says what is wanted, the theme and what is already known, one per line", () => {
+    const text = suggestPhrasesText({ kind: "phrases", topic: "Handla", known: ["Hej!", "Tack"] });
+    expect(text).toContain("vardagliga fraser");
+    expect(text).toContain("Tema: Handla");
+    expect(text).toContain("- Hej!\n- Tack");
   });
 });
