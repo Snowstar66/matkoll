@@ -20,6 +20,8 @@ vi.mock("../actions/add-custom-item", () => ({ addCustomItem: (input: CustomItem
 vi.mock("../actions/remove-custom-item", () => ({ removeCustomItem: (id: string) => removeCustomItem(id) }));
 vi.mock("../actions/restore-custom-item", () => ({ restoreCustomItem: (row: CustomItemRow) => restoreCustomItem(row) }));
 const setChecked = vi.fn(async (change: unknown) => ok(change));
+const setFlagged = vi.fn((_change: { key: string; flagged: boolean }) => Promise.resolve(ok(undefined)));
+vi.mock("../actions/set-flagged", () => ({ setFlagged: (change: { key: string; flagged: boolean }) => setFlagged(change) }));
 vi.mock("../actions/set-checked", () => ({ setChecked: (change: unknown) => setChecked(change) }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -275,9 +277,10 @@ describe("removing an own item", () => {
     expect(screen.getByRole("button", { name: "Svep bort Grädde" })).toBeInTheDocument();
   });
 
-  it("keeps the bin beside the swipe, and a swipe that starts on the tick removes without checking the line", async () => {
+  it("has a star in place of the bin, and a swipe that starts on the tick removes without checking the line", async () => {
     render(<ShoppingList plan={plan} lines={lines} pantryUnavailable={false} />);
-    expect(screen.getByRole("button", { name: "Ta bort diskmedel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Viktig diskmedel" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ta bort diskmedel" })).not.toBeInTheDocument();
     const tick = screen.getByRole("checkbox", { name: "diskmedel" });
     const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, buttons: 1 };
     fireEvent.pointerDown(tick, { ...touch, clientX: 30, clientY: 20 });
@@ -293,6 +296,18 @@ describe("removing an own item", () => {
     expect(removeCustomItem).toHaveBeenCalledWith(diskId);
     expect((await screen.findAllByText("Tog bort Diskmedel.")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Ångra" })).toBeInTheDocument();
+  });
+
+  it("flags a line from the star on its row, and takes the flag off with a second press", async () => {
+    const user = userEvent.setup();
+    render(<ShoppingList plan={plan} lines={lines} pantryUnavailable={false} />);
+    const star = screen.getByRole("button", { name: "Viktig diskmedel" });
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    await user.click(star);
+    expect(setFlagged).toHaveBeenLastCalledWith({ key: expect.any(String), flagged: true });
+    expect(screen.getByRole("button", { name: "Viktig diskmedel" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Viktig diskmedel" }));
+    expect(setFlagged).toHaveBeenLastCalledWith({ key: expect.any(String), flagged: false });
   });
 
   it("removes the item at once, and Ångra puts it back with the same row and check", async () => {

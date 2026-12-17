@@ -21,7 +21,6 @@ import { Notice } from "@/components/notice";
 import { useToast } from "@/components/toast";
 import { SwipeRow } from "@/components/swipe-row";
 import { useConfirmDelete } from "@/components/confirm-delete";
-import { TrashButton, type TrashPress } from "@/components/trash-button";
 import type { Category } from "@/features/catalog";
 import { initialOf } from "@/features/household";
 import { type SelectedSite, shownSiteName, staplesFooterText } from "@/features/pantry";
@@ -31,6 +30,7 @@ import { newsKey } from "@/lib/news";
 import { noteOwnNews } from "@/lib/news-client";
 import { setChecked } from "../actions/set-checked";
 import { setFlagged } from "../actions/set-flagged";
+import { flagLabel } from "../domain/flag";
 import type { CheckChange } from "../domain/check";
 import type { ShoppingLine } from "../domain/compute-list";
 import { lineDetailByText, markLabel, noMarks, shownMark, type LineMarks } from "../domain/line-marks";
@@ -943,7 +943,7 @@ export function ShoppingList({
       offerTag={line.ingredientId ? (offerTags?.[line.ingredientId] ?? null) : null}
       onCheckedChange={(checked) => moveLine(line, checked)}
       onRemove={(moveFocus) => removeAfterAsking(line, moveFocus)}
-      onTrash={(press) => removeAfterAsking(line, !press.pointer)}
+      onToggleFlag={() => toggleFlag(line)}
       onOpen={() => openDetail(line)}
       checkingOff={checksUnavailable}
       ignoredTap={ignored?.key === line.key ? ignored.id : null}
@@ -1307,7 +1307,7 @@ export function ShoppingLineRow({
   offerTag = null,
   onCheckedChange,
   onRemove,
-  onTrash,
+  onToggleFlag,
   onOpen,
   checkingOff = false,
   ignoredTap = null,
@@ -1322,8 +1322,8 @@ export function ShoppingLineRow({
   onCheckedChange: (checked: boolean) => void;
   /** Removes or hides the line; `moveFocus` when it came from the keyboard. */
   onRemove?: (moveFocus: boolean) => void;
-  /** The bin on the right (Story 13.1); the caller asks, then removes with `onRemove`'s action. */
-  onTrash?: (press: TrashPress) => void;
+  /** The star on the right: marks the line "Viktig" or takes the mark off. Removing is a swipe (`onRemove`). */
+  onToggleFlag?: () => void;
   /** Opens the line's Listpostdetalj. */
   onOpen?: () => void;
   /** Checking is off: the saved checks could not be read. */
@@ -1348,7 +1348,6 @@ export function ShoppingLineRow({
       {/* UX-20: an item from an offer shows the price as an OfferTag after the name, read together with it. */}
       {offer ? <OfferTag tag={{ name: offer.name, price: offer.price }} priceOnly className="ml-1.5" /> : offerTag ? <OfferTag tag={offerTag} priceOnly className="ml-1.5" /> : null}
       {/* "Ny" (Pontus 2026-11-04): the "Egen" label's shape in mint; said in srStatus, so hidden here. */}
-      {line.flagged ? <StarIcon size={16} className="ml-1.5 inline-block align-text-bottom" /> : null}
       {isNew ? (
         <span aria-hidden="true" data-testid="line-new" className="ml-1.5 inline-block rounded-xs bg-mint px-1.5 py-px align-middle text-badge text-mint-ink">
           Ny
@@ -1387,7 +1386,7 @@ export function ShoppingLineRow({
       />
     ),
     trailing:
-      amount || onTrash || mark ? (
+      amount || (onToggleFlag && !line.checked) || mark ? (
         <>
           {/* Story 21.3 (decision 6): someone else's initial, 20 px in their shade; said in srStatus. */}
           {mark ? (
@@ -1395,8 +1394,17 @@ export function ShoppingLineRow({
           ) : null}
           {/* Story 19.7: the amount to the right in grey, struck through with the name when checked. */}
           {amount ? <span data-testid="line-amount" className={cx("pr-1 text-right text-[0.9375rem] leading-5 whitespace-nowrap @max-[20rem]:hidden", line.checked ? "text-ink-3 line-through" : "text-ink-2")}>{amount}</span> : null}
-          {onTrash ? (
-            <TrashButton label={`Ta bort ${line.label}`} onPress={(_bin, press) => onTrash(press)} />
+          {onToggleFlag && !line.checked ? (
+            <button
+              type="button"
+              aria-pressed={line.flagged === true}
+              aria-label={`${flagLabel} ${line.label}`}
+              data-testid="line-star"
+              onClick={onToggleFlag}
+              className="flex size-tap shrink-0 items-center justify-center rounded-md focus-visible:-outline-offset-2 hover:bg-hairline active:bg-hairline"
+            >
+              <StarIcon size={22} className={line.flagged ? undefined : "opacity-30 grayscale"} />
+            </button>
           ) : null}
         </>
       ) : undefined,
