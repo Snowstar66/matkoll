@@ -13,6 +13,7 @@ import { hashApiKey } from "@/lib/api-key";
 import { createClient, createKeyClient } from "@/lib/supabase/server";
 import { listCheckRowsIn, listOwnCheckTimesIn } from "./data/checks";
 import { ShoppingDataError } from "./data/client";
+import { listFlagKeysIn } from "./data/flags";
 import { listCustomItemsIn } from "./data/custom-items";
 import { listShoppingNewsIn } from "./data/news";
 import { addItemsByApiKeyIn } from "./data/quick-add";
@@ -158,7 +159,7 @@ export async function getShoppingList(weekStart?: string): Promise<Result<Shoppi
   const forStatus = getPantryForStatus();
   // The store and its choices are read alongside the list; all settle
   // before any is used, so none is left running unobserved.
-  const [counted, choices, status, others] = await Promise.allSettled([
+  const [counted, choices, status, others, flags] = await Promise.allSettled([
     loadShoppingList({
       currentPlan: weekStart && weekStart !== currentWeekStart() ? () => getPlanForWeek(weekStart) : getCurrentPlan,
       recipesByIds: getRecipesByIds,
@@ -179,6 +180,8 @@ export async function getShoppingList(weekStart?: string): Promise<Result<Shoppi
     forStatus,
     // Who else is in the household, for the marks (Story 21.3); empty when it cannot be read.
     getOthers(),
+    // The household's "Viktig" flags; none when they cannot be read (the list is shown all the same).
+    createClient().then(listFlagKeysIn),
   ]);
   if (others.status === "rejected") throw others.reason;
   // storeAndChoices and getPantryForStatus handle every expected error: what they throw is a bug.
@@ -187,12 +190,17 @@ export async function getShoppingList(weekStart?: string): Promise<Result<Shoppi
   try {
     if (counted.status === "rejected") throw counted.reason;
     const list = counted.value;
+    if (flags.status === "rejected") {
+      if (!(flags.reason instanceof ShoppingDataError)) throw flags.reason;
+      console.error("shopping_flags_unavailable", { reason: flags.reason.detail });
+    }
+    const flagged = new Set(flags.status === "fulfilled" ? flags.value : []);
     const marks = lineMarksOf(
       checks ?? [],
       customItems.map((item) => ({ key: customLineKey(item.id), by: item.by, at: item.at })),
       others.value,
     );
-    return ok({ ...list, pendingClear: await pendingClearOf(list, checks), ...choices.value, site: status.value.site, marks });
+    return ok({ ...list, lines: flagged.size === 0 ? list.lines : list.lines.map((line) => (flagged.has(line.key) && !line.checked ? { ...line, flagged: true as const } : line)), pendingClear: await pendingClearOf(list, checks), ...choices.value, site: status.value.site, marks });
   } catch (error) {
     if (error instanceof MealPlanDataError || error instanceof RecipeDataError || error instanceof ShoppingDataError) {
       console.error("shopping_unavailable", { reason: error.detail });

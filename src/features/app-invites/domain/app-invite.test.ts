@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appInviteLink, appInviteShareText, appInviteStatusText, formatAppInviteCode, isAppInviteCodeShape, isPlausibleEmail } from "./app-invite";
+import { activeDaysText, appInviteLink, appInviteShareText, appInviteStatusText, dataAmountText, formatAppInviteCode, isAppInviteCodeShape, isPlausibleEmail, lastActiveText } from "./app-invite";
 
 describe("app invitation codes", () => {
   it("accepts 8 characters of the alphabet, with spaces, dashes and small letters", () => {
@@ -31,11 +31,31 @@ describe("isPlausibleEmail", () => {
 });
 
 describe("appInviteStatusText", () => {
-  const invite = { id: "1", email: "a@b.se", createdAt: "2026-11-07T10:00:00Z", expiresAt: "2026-11-14T10:00:00Z", accepted: false };
+  const invite = { id: "1", email: "a@b.se", createdAt: "2026-11-07T10:00:00Z", expiresAt: "2026-11-14T10:00:00Z", accepted: false, usage: null };
   const until = () => "14 nov";
   it("says what the invitation waits for", () => {
     expect(appInviteStatusText(invite, new Date("2026-11-08T10:00:00Z"), until)).toBe("Väntar på konto · gäller till 14 nov");
     expect(appInviteStatusText(invite, new Date("2026-11-20T10:00:00Z"), until)).toBe("Koden har gått ut");
     expect(appInviteStatusText({ ...invite, accepted: true }, new Date("2026-11-20T10:00:00Z"), until)).toBe("Har konto");
+  });
+});
+
+describe("usage of an invited person", () => {
+  const now = new Date("2026-12-17T10:00:00Z");
+  it("says when the person was last active, in calendar days", () => {
+    expect(lastActiveText(null, now)).toBe("Inte använt än");
+    expect(lastActiveText("2026-12-17T07:00:00Z", now)).toBe("Senast aktiv i dag");
+    expect(lastActiveText("2026-12-16T23:30:00Z", now)).toBe("Senast aktiv i dag"); // 00:30 Swedish time
+    expect(lastActiveText("2026-12-16T12:00:00Z", now)).toBe("Senast aktiv igår");
+    expect(lastActiveText("2026-12-12T12:00:00Z", now)).toBe("Senast aktiv för 5 dagar sedan");
+    expect(lastActiveText("2026-11-26T12:00:00Z", now)).toBe("Senast aktiv för 3 veckor sedan");
+    expect(lastActiveText("2026-08-01T12:00:00Z", now)).toBe("Senast aktiv för 4 månader sedan");
+  });
+
+  it("counts active days and names only the data that exists", () => {
+    const usage = { lastActiveAt: null, activeDays30: 6, pantryItems: 12, recipes: 1, mealPlans: 0, shoppingItems: 8, things: 0, aiCalls30: 14 };
+    expect(activeDaysText(usage)).toBe("Aktiv 6 av 30 dagar");
+    expect(dataAmountText(usage)).toBe("12 matvaror · 1 recept · 8 egna listposter · 14 AI-anrop (30 dagar)");
+    expect(dataAmountText({ ...usage, pantryItems: 0, recipes: 0, shoppingItems: 0, aiCalls30: 0 })).toBe("Ingen data än");
   });
 });

@@ -92,6 +92,9 @@ vi.mock("./data/checks", () => ({
       typeof check === "string" ? { id: `check-${index}`, key: check } : { id: `check-${index}`, ...check },
     ),
 }));
+// "Viktig": the household's flags; none unless a test says so.
+const listFlagKeysIn = vi.fn();
+vi.mock("./data/flags", () => ({ listFlagKeysIn: (...args: unknown[]) => listFlagKeysIn(...args) }));
 const listCustomItemsIn = vi.fn();
 vi.mock("./data/custom-items", () => ({ listCustomItemsIn: (...args: unknown[]) => listCustomItemsIn(...args) }));
 const listOverridesIn = vi.fn();
@@ -151,6 +154,7 @@ let log: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   requireUser.mockReset().mockResolvedValue(ok({ id: "user" }));
   getOthers.mockReset().mockResolvedValue(new Map());
+  listFlagKeysIn.mockReset().mockResolvedValue([]);
   getCurrentPlan.mockReset().mockResolvedValue(plan);
   getRecipesByIds.mockReset().mockResolvedValue([recipe]);
   getPantrySnapshot.mockReset().mockResolvedValue(toSnapshot([{ ingredientId: gradde, amount: 1, unit: "dl" }]));
@@ -230,6 +234,23 @@ describe("getShoppingList", () => {
     const result = await getShoppingList();
     expect(listChecksIn).toHaveBeenCalledWith(db, "plan");
     expect(result.ok && result.data.lines.map((line) => [line.key, line.checked])).toEqual([[`r:${gradde}:dl`, true]]);
+  });
+
+  it("marks the lines the household flagged Viktig, but not one that is checked off", async () => {
+    listFlagKeysIn.mockResolvedValue([`r:${gradde}:dl`, "r:00000000-0000-4000-8000-000000000000:st"]);
+    const result = await getShoppingList();
+    expect(listFlagKeysIn).toHaveBeenCalledWith(db);
+    expect(result.ok && result.data.lines.map((line) => [line.key, line.flagged])).toEqual([[`r:${gradde}:dl`, true]]);
+    listChecksIn.mockResolvedValue([`r:${gradde}:dl`]);
+    const checked = await getShoppingList();
+    expect(checked.ok && checked.data.lines[0]?.flagged).toBeUndefined();
+  });
+
+  it("shows the list without flags, logged, when the flags cannot be read", async () => {
+    listFlagKeysIn.mockRejectedValue(new ShoppingDataError("list_flags_failed 42501"));
+    const result = await getShoppingList();
+    expect(result.ok && result.data.lines.every((line) => line.flagged === undefined)).toBe(true);
+    expect(log).toHaveBeenCalledWith("shopping_flags_unavailable", { reason: "list_flags_failed 42501" });
   });
 
   it("gives no plan and no lines without a current plan or own items, and reads no recipes", async () => {

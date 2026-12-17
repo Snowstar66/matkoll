@@ -146,6 +146,8 @@ const coverage: Record<IsolatedTable, Coverage> = {
   // Story 17.10: an own item and its check belong to the household, not to a plan.
   shopping_check: { row: () => ({ meal_plan_id: null, line_key: "c:11111111-1111-4111-8111-111111111111" }) },
   shopping_custom_item: { row: () => ({ meal_plan_id: null, label: "diskmedel" }) },
+  // "Viktig": a flag is the household's, whoever made it, and belongs to no plan.
+  shopping_flag: { row: () => ({ line_key: "c:11111111-1111-4111-8111-111111111111" }) },
   shopping_line_override: {
     row: (s) => ({ meal_plan_id: s.planId, line_key: "r:11111111-1111-4111-8111-111111111111:dl", amount: 2 }),
   },
@@ -214,6 +216,7 @@ const seedOrder: IsolatedTable[] = [
   "recipe_step",
   "shopping_check",
   "shopping_custom_item",
+  "shopping_flag",
   "shopping_line_override",
   "store_offer",
   "thing_place",

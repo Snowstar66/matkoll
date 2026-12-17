@@ -46,3 +46,19 @@ export function markLabel(shown: { kind: "checked" | "added"; mark: LineMark }):
 export function markDetailText(shown: { kind: "checked" | "added"; mark: LineMark }, now: Date = new Date()): string {
   return `${shown.mark.name} ${shown.kind === "checked" ? "bockade av" : "lade till"} · ${whenText(shown.mark.at, now)}`;
 }
+
+/** "Tillagd i dag 17:42", "Tillagd 4 nov": when a line came onto the list (the line's own item, or its newest dish). */
+export function addedAtText(at: string, now: Date = new Date()): string {
+  const when = whenText(at, now);
+  return when.includes(":") ? `Tillagd i dag ${when}` : `Tillagd ${when}`;
+}
+
+/**
+ * The line under the name in Listpostdetalj: someone else's check or addition, and when the line was added
+ * (unless the first already says so). Undefined when nothing is known.
+ */
+export function lineDetailByText(shown: { kind: "checked" | "added"; mark: LineMark } | null, addedAt: string | undefined, now: Date = new Date()): string | undefined {
+  const parts = [shown ? markDetailText(shown, now) : null, !shown || shown.kind === "checked" ? (addedAt ? addedAtText(addedAt, now) : null) : null];
+  const text = parts.filter((part): part is string => part !== null).join(" · ");
+  return text === "" ? undefined : text;
+}

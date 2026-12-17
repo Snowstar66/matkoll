@@ -46,6 +46,7 @@ import type { AddedNote } from "./answer-screen";
 import { TextLink, TopBack } from "./journey-parts";
 import { type MenuPage, PagesScreen } from "./pages-screen";
 import { readMenuWithFallback } from "./read-with-fallback";
+import { clearSavedMenu, readSavedMenu, savedWhenText, type SavedMenu, writeSavedMenu } from "./saved-menu-store";
 import { ReadingScreen } from "./reading-screen";
 import { StartScreen } from "./start-screen";
 import { type MenuStop, StopScreen } from "./stop-screen";
@@ -141,6 +142,9 @@ export function MenuAdvisor({
   // "Mer om rätten" on a proposal: the dish (an index into the menu) whose sheet is open.
   const [infoIndex, setInfoIndex] = useState<number | null>(null);
   const [showTonight, setShowTonight] = useState(false);
+  // The last menu, kept on this phone until a new one is read or "Rensa" (saved-menu-store). Read after hydration only.
+  const [saved, setSaved] = useState<SavedMenu | null>(null);
+  const restoredChecked = useRef(false);
   const tonight = useTonight();
   const { people } = usePeople(members, profiles);
   // Who is with tonight: ids of the household's people. It starts with whoever was ticked last time on this phone;
@@ -195,6 +199,25 @@ export function MenuAdvisor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, enabled, initialMenu, startWithMenuText]);
 
+  // Back on the screen: the kept menu is open again, where it was left (unless a menu is handed in or being read).
+  useEffect(() => {
+    if (!mounted || !enabled || restoredChecked.current) return;
+    restoredChecked.current = true;
+    const kept = readSavedMenu();
+    setSaved(kept);
+    if (kept && !initialMenu && !(startWithMenuText && startWithMenuText.trim() !== "")) open(kept);
+    // open is re-made every render; only the first check matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, enabled]);
+
+  // Every change to the answer is kept, so leaving the screen loses nothing.
+  useEffect(() => {
+    if (!reading || reading.menu.ratter.length === 0 || (stage !== "answer" && stage !== "choice" && stage !== "menu")) return;
+    const next: SavedMenu = { v: 1, savedAt: new Date().toISOString(), stage, reading, options: journey.options, choices: journey.choices };
+    writeSavedMenu(next);
+    setSaved(next);
+  }, [reading, journey, stage]);
+
   if (!mounted) return null;
   if (!enabled) {
     return (
@@ -221,6 +244,21 @@ export function MenuAdvisor({
   function toggle(personId: string) {
     const ids = company.map((person) => person.id);
     setCompany(ids.includes(personId) ? ids.filter((entry) => entry !== personId) : [...ids, personId]);
+  }
+
+  /** The kept menu back on screen, as it was left; it has no photos, so it cannot be read again. */
+  function open(kept: SavedMenu) {
+    setPartial(null);
+    setReading(kept.reading);
+    setJourney({ options: kept.options, choices: kept.choices });
+    setAdded(null);
+    setError(null);
+    setStage(kept.stage);
+  }
+
+  function forgetSaved() {
+    clearSavedMenu();
+    setSaved(null);
   }
 
   function apply(next: MenuReading, partialCount: number | null = null) {
@@ -515,7 +553,7 @@ export function MenuAdvisor({
     </>
   );
 
-  const canReadCarefully = reading !== null && reading.quality !== "careful";
+  const canReadCarefully = reading !== null && reading.quality !== "careful" && (photos.current !== null || menuText.current !== null);
   const unreadablePages = pages.flatMap((page, index) => (page.unreadable ? [{ id: page.id, number: index + 1 }] : []));
   const unreadableNotice =
     unreadablePages.length > 0 ? (
@@ -709,6 +747,16 @@ export function MenuAdvisor({
         onAlbum={touch ? pickAlbum : undefined}
         onTonight={() => setShowTonight(true)}
         slot={startSlot}
+        saved={
+          saved
+            ? {
+                title: saved.reading.menu.restaurang?.trim() || "Meny utan namn",
+                when: savedWhenText(saved.savedAt),
+                onOpen: () => open(saved),
+                onClear: forgetSaved,
+              }
+            : null
+        }
       />
     );
   }

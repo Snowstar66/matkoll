@@ -37,4 +37,13 @@ describe("list filter", () => {
     expect(filterEmptyText("own", true)).toBe("Alla egna varor ligger i korgen.");
     expect(filterEmptyText("dishes", false)).toBe("Inga varor till rätter den här veckan.");
   });
+
+  it("shows only the flagged lines under Viktigast", () => {
+    expect(parseListFilter("viktigast")).toBe("important");
+    expect(matchesListFilter({ ...line(false), flagged: true }, "important")).toBe(true);
+    expect(matchesListFilter(line(false), "important")).toBe(false);
+    expect(matchesListFilter({ ...line(true), flagged: true }, "dishes")).toBe(false);
+    expect(filterEmptyText("important", false)).toBe("Inget är flaggat som viktigt.");
+    expect(filterEmptyText("important", true)).toBe("Allt viktigt ligger i korgen.");
+  });
 });

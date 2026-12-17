@@ -75,6 +75,8 @@ export type ShoppingLine = {
    */
   multiplier?: number;
   section: Section;
+  /** The household flagged the line "Viktig" (shopping_flag): buy it now. Set by the list's reader, never by computeList. */
+  flagged?: true;
   /** The matsedelsrätter (meal_plan_recipe ids) the line comes from, in plan order. */
   origins: string[];
   /** Checked off (Story 3.4); from the overlay. */

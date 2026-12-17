@@ -6,6 +6,7 @@ import { revalidateFor } from "@/lib/revalidate";
 import { createClient } from "@/lib/supabase/server";
 import { setCheckIn } from "../data/checks";
 import { ShoppingDataError } from "../data/client";
+import { clearFlagsIn } from "../data/flags";
 import { checkChangeSchema, type CheckChange } from "../domain/check";
 
 /**
@@ -33,6 +34,8 @@ export async function setChecked(change: CheckChange): Promise<Result<CheckChang
   try {
     const outcome = await setCheckIn(await createClient(), planId, key, checked);
     if (outcome === "plan_changed") return fail("shopping_plan_changed");
+    // Bought: the "Viktig" flag has done its job. A flag that cannot be taken off is no reason to refuse the check.
+    if (checked) await clearFlagsIn(await createClient(), [key]).catch((error: unknown) => console.error("shopping_flag_clear_failed", { reason: error instanceof ShoppingDataError ? error.detail : "unknown" }));
     revalidateFor("shopping_check");
     return ok({ planId, key, checked });
   } catch (error) {

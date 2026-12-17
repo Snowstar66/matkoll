@@ -20,6 +20,7 @@ import { parseLineKey } from "../domain/line-key";
 import { isAmountKey, lineAmountFieldErrors, lineAmountFormSchema } from "../domain/line-override";
 import { backToComputedText, computedAmountText, dishTitlesOf } from "../domain/list-text";
 import { CustomItemSheet } from "./custom-item-sheet";
+import { FlagToggle } from "./flag-toggle";
 import type { OwnChanges } from "./own-changes";
 
 // Listpostdetalj (FR-17, Story 3.6, EXPERIENCE.md): the sheet a tap on a
@@ -48,6 +49,9 @@ export type LineDetailSheetProps = {
   onChange?: OwnChanges["track"];
   /** Story 21.3: under the name, who else checked it off or added it ("Martina bockade av · 17:42"). */
   byLine?: string;
+  /** "Viktig": whether the household flagged the line, and the toggle (the list saves it, flag-toggle.tsx). */
+  flagged?: boolean;
+  onToggleFlag?: () => void;
 };
 
 /** Listpostdetalj for `line`: an own item's form, or a recipe line's amount, origin and "Ta bort". */
@@ -73,6 +77,8 @@ export function LineDetailSheet(props: LineDetailSheetProps) {
           unit: line.unit,
         }}
         onRemove={() => onRemove(line, true)}
+        flagged={props.flagged}
+        onToggleFlag={props.onToggleFlag}
       />
     );
   }
@@ -110,6 +116,8 @@ function RecipeLineDetail({
   onRemove,
   onChange,
   byLine,
+  flagged = false,
+  onToggleFlag,
 }: LineDetailSheetProps) {
   const router = useRouter();
   const [formSession, setFormSession] = useState(session);
@@ -252,6 +260,7 @@ function RecipeLineDetail({
               {saving ? "Sparar …" : "Spara"}
             </Button>
           ) : null}
+          {onToggleFlag ? <FlagToggle flagged={flagged} onToggle={onToggleFlag} disabled={saving} /> : null}
           <div className="mt-3 border-t border-border pt-1">
             <Button variant="danger" fullWidth disabled={saving} onClick={remove}>
               <TrashIcon size={20} />

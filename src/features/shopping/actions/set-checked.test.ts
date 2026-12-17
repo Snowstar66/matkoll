@@ -15,6 +15,9 @@ vi.mock("@/lib/revalidate", () => ({ revalidateFor: (table: string) => revalidat
 const setCheckIn = vi.fn();
 vi.mock("../data/checks", () => ({ setCheckIn: (...args: unknown[]) => setCheckIn(...args) }));
 
+const clearFlagsIn = vi.fn();
+vi.mock("../data/flags", () => ({ clearFlagsIn: (...args: unknown[]) => clearFlagsIn(...args) }));
+
 const { setChecked } = await import("./set-checked");
 
 const planId = "33333333-3333-4333-8333-333333333333";
@@ -24,6 +27,7 @@ let log: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   requireUser.mockReset().mockResolvedValue(ok({ id: "user", email: "pontus@example.com" }));
   setCheckIn.mockReset().mockResolvedValue("saved");
+  clearFlagsIn.mockReset().mockResolvedValue(undefined);
   revalidateFor.mockReset();
   log?.mockRestore();
   log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -34,6 +38,19 @@ describe("setChecked", () => {
     expect(await setChecked({ planId, key, checked })).toEqual(ok({ planId, key, checked }));
     expect(setCheckIn).toHaveBeenCalledWith(db, planId, key, checked);
     expect(revalidateFor).toHaveBeenCalledWith("shopping_check");
+  });
+
+  it("takes the Viktig flag off a line that is checked off, and leaves it when the check is taken back", async () => {
+    await setChecked({ planId, key, checked: true });
+    expect(clearFlagsIn).toHaveBeenCalledWith(db, [key]);
+    clearFlagsIn.mockClear();
+    await setChecked({ planId, key, checked: false });
+    expect(clearFlagsIn).not.toHaveBeenCalled();
+  });
+
+  it("still saves the check when the flag cannot be taken off", async () => {
+    clearFlagsIn.mockRejectedValue(new ShoppingDataError("flag_failed 42501"));
+    expect(await setChecked({ planId, key, checked: true })).toEqual(ok({ planId, key, checked: true }));
   });
 
   it("takes a text line's key and a vague line's key", async () => {

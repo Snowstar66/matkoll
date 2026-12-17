@@ -52,7 +52,25 @@ export async function createAppInviteIn(db: AppInviteDb, email: string): Promise
 export async function listAppInvitesIn(db: AppInviteDb): Promise<AppInvite[]> {
   const { data, error } = await db.rpc("app_invites");
   if (error) failure("list_app_invites", error);
-  return (data ?? []).map((row) => ({ id: row.id, email: row.email, createdAt: row.created_at, expiresAt: row.expires_at, accepted: row.accepted }));
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    email: row.email,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    accepted: row.accepted,
+    usage: row.accepted
+      ? {
+          lastActiveAt: row.last_active_at,
+          activeDays30: row.active_days_30 ?? 0,
+          pantryItems: row.pantry_items ?? 0,
+          recipes: row.recipes ?? 0,
+          mealPlans: row.meal_plans ?? 0,
+          shoppingItems: row.shopping_items ?? 0,
+          things: row.things ?? 0,
+          aiCalls30: row.ai_calls_30 ?? 0,
+        }
+      : null,
+  }));
 }
 
 /** Removes an invitation (the owner only); false when there was none. */
