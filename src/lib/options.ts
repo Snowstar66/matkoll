@@ -76,8 +76,8 @@ export const options = [
   {
     id: "wordLearning",
     group: "language",
-    label: "Glosor",
-    hint: "Fota ett rum och se vad sakerna heter på engelska, spanska, tyska eller franska, direkt i bilden. Varje bild kostar ett AI-anrop",
+    label: "Språkträning",
+    hint: "Glosor, fraser och övning på engelska, spanska, tyska och franska, under Inställningar i menyn. Fota ett rum och se vad sakerna heter direkt i bilden. Varje bild och varje hämtning av nya glosor eller fraser kostar ett AI-anrop",
     defaultOn: false,
   },
   {

@@ -19,6 +19,8 @@ import {
   suggestOfferIdeasFixture,
   type AiRecipe,
   type WordItem,
+  type PhraseItem,
+  phraseKey,
 } from "../schemas";
 import { fromCompactDish } from "../compact-dish";
 import { reportUsage } from "../usage";
@@ -407,6 +409,16 @@ const mockWords: WordItem[] = [
   { swedish: "fönster", words: { en: "window", es: "la ventana", de: "das Fenster", fr: "la fenêtre" }, box: { left: 0.3, top: 0.08, width: 0.35, height: 0.3 } },
 ];
 
+/** suggestPhrases without a model: a few fixed new words and phrases, the ones already known left out. */
+const mockNewWords: PhraseItem[] = [
+  { swedish: "solkräm", words: { en: "sunscreen", es: "la crema solar", de: "die Sonnencreme", fr: "la crème solaire" } },
+  { swedish: "strand", words: { en: "beach", es: "la playa", de: "der Strand", fr: "la plage" } },
+];
+const mockNewPhrases: PhraseItem[] = [
+  { swedish: "Var kan jag hyra en cykel?", words: { en: "Where can I rent a bike?", es: "¿Dónde puedo alquilar una bicicleta?", de: "Wo kann ich ein Fahrrad mieten?", fr: "Où puis-je louer un vélo ?" } },
+  { swedish: "Vilken tid stänger ni?", words: { en: "What time do you close?", es: "¿A qué hora cierran?", de: "Wann schließen Sie?", fr: "À quelle heure fermez-vous ?" } },
+];
+
 /** explainWorth without a model: fixed Swedish sentences around the name, so the sheet and its states can be tried. */
 function mockWorthExplanation(input: ExplainWorthInput): ExplainWorthResult {
   return {
@@ -578,6 +590,7 @@ function countingCalls(service: AiService): AiService {
     explainWorth: counted(service.explainWorth),
     readWords: counted(service.readWords),
     summarizeCard: counted(service.summarizeCard),
+    suggestPhrases: counted(service.suggestPhrases),
   };
 }
 
@@ -790,6 +803,12 @@ function createMockService(dir: string, { delayMs = 0 }: MockOptions): AiService
     async readWords(_input, signal) {
       if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");
       return ok({ words: structuredClone(mockWords) });
+    },
+    async suggestPhrases(input, signal) {
+      if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");
+      const known = new Set(input.known.map(phraseKey));
+      const pool = input.kind === "words" ? mockNewWords : mockNewPhrases;
+      return ok({ items: structuredClone(pool.filter((item) => !known.has(phraseKey(item.swedish)))) });
     },
     async summarizeCard(input, signal) {
       if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");

@@ -1500,6 +1500,61 @@ export const readWordsAnswer = z.object({
     .describe("Sakerna på bilden, en gång per sort även om det finns flera lika, tom lista om inget syns"),
 });
 
+/** What suggestPhrases is asked for: common everyday words, or short phrases a tourist needs. */
+export const phraseKinds = ["words", "phrases"] as const;
+export type PhraseKind = (typeof phraseKinds)[number];
+
+/** At most this many new items come back per call; a word is cut to maxWordChars, a phrase to maxPhraseChars. */
+export const maxPhraseItems = 12;
+export const maxPhraseChars = 140;
+
+/** What the model answers to suggestPhrases: each new word or phrase in Swedish and in all four languages. */
+export const suggestPhrasesAnswer = z.object({
+  items: z
+    .array(
+      z.object({
+        svenska: z.string().describe("Ordet eller frasen på svenska, så som man säger det i vardagen"),
+        engelska: z.string().describe("På engelska"),
+        spanska: z.string().describe("På spanska, ett ord med artikel (la mesa)"),
+        tyska: z.string().describe("På tyska, ett ord med artikel (der Tisch)"),
+        franska: z.string().describe("På franska, ett ord med artikel (la table)"),
+      }),
+    )
+    .describe("Nya ord eller fraser, inget som redan finns i listan över det man har"),
+});
+
+/** One new word or phrase, in Swedish and in each of the four languages (never an empty text). */
+export type PhraseItem = { swedish: string; words: Record<WordLanguage, string> };
+
+/** A text as it is compared with what is known: lower case, no punctuation at the end, single spaces. */
+export function phraseKey(text: string): string {
+  return text.toLowerCase().replace(/[.!?…\s]+$/u, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The answer with every text cleaned to one line and cut; an item missing a language, one already known (`known`, by
+ * phraseKey) and a repeat are left out; at most maxPhraseItems. Counts only, never the texts.
+ */
+export function parsePhraseItems(answer: z.output<typeof suggestPhrasesAnswer>, known: readonly string[], kind: PhraseKind): { items: PhraseItem[]; dropped: number } {
+  const seen = new Set(known.map(phraseKey));
+  const limit = kind === "words" ? maxWordChars : maxPhraseChars;
+  const items: PhraseItem[] = [];
+  let dropped = 0;
+  for (const entry of answer.items) {
+    const clean = (text: string) => cutCodePoints(cleanModelText(text), limit).trim();
+    const swedish = clean(entry.svenska);
+    const named: Record<WordLanguage, string> = { en: clean(entry.engelska), es: clean(entry.spanska), de: clean(entry.tyska), fr: clean(entry.franska) };
+    const key = phraseKey(swedish);
+    if (swedish === "" || wordLanguages.some((language) => named[language] === "") || seen.has(key) || items.length >= maxPhraseItems) {
+      dropped += 1;
+      continue;
+    }
+    seen.add(key);
+    items.push({ swedish, words: named });
+  }
+  return { items, dropped };
+}
+
 /**
  * One glosa: its name in each of the four languages (an empty text when the model left one out), its Swedish name and
  * where it is in the photo.

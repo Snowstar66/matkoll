@@ -37,8 +37,8 @@ export function HideControls({ mode, onMode, canRevealAll, onRevealAll }: { mode
 }
 
 /** One side of a line: the text, or a tap target that opens it. */
-function Side({ shown, text, hiddenLabel, onOpen, strong }: { shown: boolean; text: string; hiddenLabel: string; onOpen: () => void; strong?: boolean }) {
-  if (shown) return <span className={`block truncate ${strong ? "text-row-title text-ink" : "text-meta text-ink-2"}`}>{text}</span>;
+function Side({ shown, text, hiddenLabel, onOpen, strong, wrap }: { shown: boolean; text: string; hiddenLabel: string; onOpen: () => void; strong?: boolean; wrap?: boolean }) {
+  if (shown) return <span className={`block ${wrap ? "break-words" : "truncate"} ${strong ? "text-row-title text-ink" : "text-meta text-ink-2"}`}>{text}</span>;
   return (
     <button
       type="button"
@@ -61,6 +61,7 @@ export function WordRows({
   onRemove,
   showLanguage = false,
   speakLanguage,
+  wrap = false,
   testId = "words-list",
 }: {
   lines: readonly Line[];
@@ -71,6 +72,8 @@ export function WordRows({
   showLanguage?: boolean;
   /** Puts a "Lyssna" button on each line, reading the word in this language. */
   speakLanguage?: WordLanguage;
+  /** Long lines (phrases) break onto more lines instead of being cut. */
+  wrap?: boolean;
   testId?: string;
 }) {
   return (
@@ -79,11 +82,11 @@ export function WordRows({
         <li key={line.key} className="flex min-h-14 items-center gap-3 border-t border-hairline py-1.5 pr-1 pl-4 first:border-t-0">
           <span className="grid min-w-0 flex-1 grid-cols-2 items-center gap-3">
             <span className="min-w-0">
-              <Side shown={isShown(mode, "word", line.key, opened)} text={line.word} hiddenLabel={`Visa ordet för ${line.swedish}`} onOpen={() => onOpen(line.key)} strong />
+              <Side shown={isShown(mode, "word", line.key, opened)} text={line.word} hiddenLabel={`Visa ordet för ${line.swedish}`} onOpen={() => onOpen(line.key)} strong wrap={wrap} />
               {showLanguage && line.language ? <span className="block truncate text-[0.75rem] leading-4 text-ink-3">{languageLabels[line.language]}</span> : null}
             </span>
             <span className="min-w-0">
-              <Side shown={isShown(mode, "swedish", line.key, opened)} text={line.swedish} hiddenLabel={`Visa svenskan för ${line.word}`} onOpen={() => onOpen(line.key)} />
+              <Side shown={isShown(mode, "swedish", line.key, opened)} text={line.swedish} hiddenLabel={`Visa svenskan för ${line.word}`} onOpen={() => onOpen(line.key)} wrap={wrap} />
             </span>
           </span>
           {speakLanguage && line.word !== "–" ? <SpeakButton word={line.word} language={speakLanguage} /> : null}
