@@ -1,21 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  inPhotoOrder,
-  labelSpot,
-  languageStorageKey,
-  maxSavedWords,
-  readLanguage,
-  readSavedWords,
-  savedWordKey,
-  savedWordsStorageKey,
-  withoutSaved,
-  withSaved,
-  wordLanguages,
-  writeLanguage,
-  writeSavedWords,
-  type SavedWord,
-} from "./words";
+import { inPhotoOrder, labelSpot, languageStorageKey, readLanguage, readSavedWords, savedWordsStorageKey, wordLanguages, writeLanguage, writeSavedWords, type SavedWord } from "./words";
 
 beforeEach(() => localStorage.clear());
 
@@ -57,23 +42,8 @@ describe("inPhotoOrder", () => {
   });
 });
 
-describe("saved words", () => {
-  it("are one entry per word and language, newest first", () => {
-    const list = withSaved([saved("la mesa")], [saved("la silla"), saved("La Mesa"), saved("la mesa", "fr")]);
-    expect(list.map((entry) => `${entry.language}:${entry.word}`)).toEqual(["es:la silla", "fr:la mesa", "es:la mesa"]);
-    expect(savedWordKey(saved("La Mesa "))).toBe(savedWordKey(saved("la mesa")));
-  });
-
-  it("lose the oldest words past the limit", () => {
-    const many = Array.from({ length: maxSavedWords + 5 }, (_, index) => saved(`ord${index}`));
-    expect(withSaved([], many)).toHaveLength(maxSavedWords);
-  });
-
-  it("go away one at a time", () => {
-    expect(withoutSaved([saved("a"), saved("b")], saved("a")).map((entry) => entry.word)).toEqual(["b"]);
-  });
-
-  it("are kept on the phone, and a broken copy gives none", () => {
+describe("the plain list of saved words of the first version", () => {
+  it("is read from the phone, and a broken copy gives none", () => {
     writeSavedWords([saved("la mesa")]);
     expect(readSavedWords()).toEqual([saved("la mesa")]);
     localStorage.setItem(savedWordsStorageKey, JSON.stringify([{ word: "ok", swedish: "ok", language: "xx", savedAt: "" }, saved("la mesa")]));

@@ -36,8 +36,8 @@ const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-22
 const lines = [own(ids[0], "diskmedel"), own(ids[1], "Kaffe"), own(ids[2], "svamp")];
 const row = (id: string, label: string): CustomItemRow => ({ id, planId, label, ingredientId: null, amount: null, unit: null });
 
-// A keyboard press (`detail` 0) is never held back by the bin's double-tap guard.
-const bin = (name: string) => fireEvent.click(screen.getByRole("button", { name: `Ta bort ${name}` }));
+// The swipe's own button (keyboard and screen reader): the bin is gone, the star took its place.
+const bin = (name: string) => fireEvent.click(screen.getByRole("button", { name: `Svep bort ${name}` }));
 const question = (name: string) => screen.queryByRole("dialog", { name: `Ta bort ${name} från inköpslistan?` });
 
 beforeEach(() => {

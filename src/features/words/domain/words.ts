@@ -40,17 +40,13 @@ export function inPhotoOrder(words: readonly ShownWord[]): ShownWord[] {
 }
 
 // What is kept on this phone -------------------------------------------------------------------------------------------
+// (The cards and their photos are in IndexedDB, ui/card-store.ts. The plain list of saved words below is what the first
+// version kept in localStorage; it is only read to move its words into cards, then cleared.)
 
 export const languageStorageKey = "livskoll-words-language-v1";
 export const savedWordsStorageKey = "livskoll-words-saved-v1";
 
-/** The most words that are kept; the oldest go first. */
-export const maxSavedWords = 300;
-
 export type SavedWord = { word: string; swedish: string; language: WordLanguage; savedAt: string };
-
-/** The same word in the same language is one entry. */
-export const savedWordKey = (entry: Pick<SavedWord, "word" | "language">) => `${entry.language}:${entry.word.trim().toLowerCase()}`;
 
 export function readLanguage(): WordLanguage {
   try {
@@ -84,7 +80,7 @@ const isSavedWord = (value: unknown): value is SavedWord =>
 export function readSavedWords(): SavedWord[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(savedWordsStorageKey) ?? "[]");
-    return Array.isArray(value) ? value.filter(isSavedWord).slice(0, maxSavedWords) : [];
+    return Array.isArray(value) ? value.filter(isSavedWord).slice(0, 300) : [];
   } catch {
     return [];
   }
@@ -92,25 +88,8 @@ export function readSavedWords(): SavedWord[] {
 
 export function writeSavedWords(words: readonly SavedWord[]) {
   try {
-    localStorage.setItem(savedWordsStorageKey, JSON.stringify(words.slice(0, maxSavedWords)));
+    localStorage.setItem(savedWordsStorageKey, JSON.stringify(words.slice(0, 300)));
   } catch {
     // Blocked or full storage: the words are lost when the page is left.
   }
-}
-
-/** `entries` added in front of `saved` (newest first), a word already there stays where it was; cut to maxSavedWords. */
-export function withSaved(saved: readonly SavedWord[], entries: readonly SavedWord[]): SavedWord[] {
-  const have = new Set(saved.map(savedWordKey));
-  const fresh = entries.filter((entry) => {
-    const key = savedWordKey(entry);
-    if (have.has(key)) return false;
-    have.add(key);
-    return true;
-  });
-  return [...fresh, ...saved].slice(0, maxSavedWords);
-}
-
-export function withoutSaved(saved: readonly SavedWord[], entry: Pick<SavedWord, "word" | "language">): SavedWord[] {
-  const key = savedWordKey(entry);
-  return saved.filter((other) => savedWordKey(other) !== key);
 }

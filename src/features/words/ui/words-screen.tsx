@@ -5,74 +5,96 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
-import { useConfirmDelete } from "@/components/confirm-delete";
 import { CameraIcon } from "@/components/icons";
+import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
-import { TrashButton } from "@/components/trash-button";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
 import { postAiForm } from "@/lib/ai-client";
 import { downscaleImage } from "@/lib/downscale-image";
-import { errorMessages } from "@/lib/errors";
 import { maxPlacePhotoSide } from "@/lib/images";
 import { useOption } from "@/lib/use-option";
-import {
-  inPhotoOrder,
-  isWordLanguage,
-  labelSpot,
-  languageLabels,
-  readLanguage,
-  readSavedWords,
-  savedWordKey,
-  type SavedWord,
-  type ShownWord,
-  withoutSaved,
-  withSaved,
-  type WordLanguage,
-  wordLanguages,
-  writeLanguage,
-  writeSavedWords,
-} from "../domain/words";
+import { type CardStore, migrateLooseWords, openCardStore } from "./card-store";
+import { allRows, cardFrom, cleanTitle, defaultTitle, type HideMode, maxCards, maxTitleChars, newestFirst, type WordCard, type WordRow } from "../domain/cards";
+import { languageLabels, readLanguage, type ShownWord, type WordLanguage, wordLanguages, writeLanguage } from "../domain/words";
+import { CardView } from "./card-view";
+import { CardsList } from "./cards-list";
+import { LabelledPhoto } from "./photos";
+import { Practice } from "./practice";
+import { HideControls, WordRows } from "./word-rows";
+import { WordTable } from "./word-table";
 
-// Glosor (Tillval, off by default): take a photo of a room or anything else, pick one of four languages, and the
-// things in it are named right in the photo, once per kind. A tap on a label also shows the Swedish word. The words
-// can be saved to a list on this phone. The reading is POST /api/words/read; the photo is only held in this tab's
-// memory and never stored.
+// Glosor (Tillval, off by default): take a photo of a room or anything else, pick one of four languages, and the things in
+// it are named right in the photo, once per kind. A reading can be kept as a card (the photo, a title and the words); the
+// cards are listed, can be opened, renamed and removed, and every word of every card is in the table, where the Swedish
+// word or the word can be hidden to practise. "Öva" goes through the words one at a time. Everything is kept on this
+// phone (IndexedDB); the reading is POST /api/words/read, and the photo is sent only for that.
 
 const noopSubscribe = () => () => {};
 
-type Reading = { url: string; language: WordLanguage; words: ShownWord[] };
+type Tab = "photo" | "cards" | "table";
+type Reading = { blob: Blob; url: string; language: WordLanguage; words: ShownWord[]; savedId: string | null };
 
-/** The photo with each word as a label on its thing; a tap on a label shows the Swedish word under it. */
-function LabelledPhoto({ reading, savedKeys }: { reading: Reading; savedKeys: ReadonlySet<string> }) {
-  const [open, setOpen] = useState<string | null>(null);
+const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell" };
+
+/** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
+function ReadingResult({
+  reading,
+  title,
+  onTitle,
+  onSave,
+  saving,
+  saveError,
+  persistent,
+  onShowCard,
+}: {
+  reading: Reading;
+  title: string;
+  onTitle: (title: string) => void;
+  onSave: () => void;
+  saving: boolean;
+  saveError: string | null;
+  persistent: boolean;
+  onShowCard: () => void;
+}) {
+  const [mode, setMode] = useState<HideMode>("none");
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const lines = reading.words.map((word) => ({ key: word.word, word: word.word, swedish: word.swedish }));
+  const closed = mode === "none" ? 0 : lines.filter((line) => !opened.has(line.key)).length;
   return (
-    <div className="relative overflow-hidden rounded-lg bg-surface" data-testid="words-photo">
-      {/* A photo the person just took, held in memory: no next/image. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={reading.url} alt="Ditt foto, med sakerna namngivna" className="block w-full" />
-      {inPhotoOrder(reading.words).map((entry) => {
-        if (!entry.box) return null;
-        const spot = labelSpot(entry.box);
-        const shown = open === entry.word;
-        const saved = savedKeys.has(savedWordKey({ word: entry.word, language: reading.language }));
-        return (
-          <button
-            key={entry.word}
-            type="button"
-            data-testid="words-label"
-            aria-pressed={shown}
-            aria-label={`${entry.word}, ${entry.swedish}`}
-            onClick={() => setOpen(shown ? null : entry.word)}
-            style={{ left: `${spot.left}%`, top: `${spot.top}%` }}
-            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-md bg-surface px-2 py-0.5 text-center text-meta leading-5 font-semibold whitespace-nowrap text-ink shadow-md outline-1 outline-border focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {entry.word}
-            {saved ? <span aria-hidden="true"> ★</span> : null}
-            {shown ? <span className="block text-[0.75rem] leading-4 font-normal text-ink-2">{entry.swedish}</span> : null}
-          </button>
-        );
-      })}
-    </div>
+    <section className="flex flex-col gap-3" aria-label="Orden i bilden">
+      <LabelledPhoto url={reading.url} words={reading.words} />
+      {reading.savedId ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-mint px-4 py-2" role="status" data-testid="words-saved-note">
+          <span className="text-body text-mint-ink">Sparat som kort.</span>
+          <Button variant="compact" onClick={onShowCard} data-testid="words-show-card">
+            Visa kortet
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 rounded-lg bg-surface p-3">
+          <FieldLabel htmlFor="words-title">Rubrik på kortet</FieldLabel>
+          <Input id="words-title" value={title} maxLength={maxTitleChars} onChange={(event) => onTitle(event.target.value)} />
+          <Button fullWidth onClick={onSave} disabled={saving} data-testid="words-save-card">
+            {saving ? "Sparar …" : "Spara kort"}
+          </Button>
+          {saveError ? <Notice role="alert">{saveError}</Notice> : null}
+          {!persistent ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?). Kortet finns kvar tills du lämnar sidan.</p> : null}
+        </div>
+      )}
+      <h2 className="text-section-label text-ink-2">
+        {languageLabels[reading.language]}, {reading.words.length} ord
+      </h2>
+      <HideControls
+        mode={mode}
+        onMode={(next) => {
+          setMode(next);
+          setOpened(new Set());
+        }}
+        canRevealAll={closed > 0}
+        onRevealAll={() => setOpened(new Set(lines.map((line) => line.key)))}
+      />
+      <WordRows lines={lines} mode={mode} opened={opened} onOpen={(key) => setOpened((current) => new Set([...current, key]))} />
+    </section>
   );
 }
 
@@ -88,20 +110,40 @@ export function WordsScreen() {
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
-  const [language, setLanguage] = useState<WordLanguage>("es");
-  const [saved, setSaved] = useState<SavedWord[]>([]);
-  const [reading, setReading] = useState<Reading | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { requestDelete, dialog } = useConfirmDelete();
   const urlRef = useRef<string | null>(null);
+  const [tab, setTab] = useState<Tab>("photo");
+  const [language, setLanguage] = useState<WordLanguage>("es");
+  const [store, setStore] = useState<CardStore | null>(null);
+  const [cards, setCards] = useState<WordCard[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [practice, setPractice] = useState<WordRow[] | null>(null);
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  // What was chosen and saved last time, read after hydration only.
+  // What was chosen and kept last time, read after hydration only.
   useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect */
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLanguage(readLanguage());
-    setSaved(readSavedWords());
-    /* eslint-enable react-hooks/set-state-in-effect */
+    void (async () => {
+      const opened = await openCardStore();
+      try {
+        await migrateLooseWords(opened);
+      } catch {
+        // Words that cannot be moved stay where they are, and are tried again next time.
+      }
+      const list = await opened.list().catch(() => []);
+      if (cancelled) return;
+      setStore(opened);
+      setCards(newestFirst(list));
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
   useEffect(
     () => () => {
@@ -126,25 +168,11 @@ export function WordsScreen() {
     );
   }
 
-  const savedKeys = new Set(saved.map(savedWordKey));
+  const wordCount = allRows(cards).length;
 
   function chooseLanguage(next: WordLanguage) {
     setLanguage(next);
     writeLanguage(next);
-  }
-
-  function update(next: SavedWord[]) {
-    setSaved(next);
-    writeSavedWords(next);
-  }
-
-  function entryOf(word: ShownWord, wordLanguage: WordLanguage): SavedWord {
-    return { word: word.word, swedish: word.swedish, language: wordLanguage, savedAt: new Date().toISOString() };
-  }
-
-  function toggleSaved(word: ShownWord, wordLanguage: WordLanguage) {
-    const entry = entryOf(word, wordLanguage);
-    update(savedKeys.has(savedWordKey(entry)) ? withoutSaved(saved, entry) : withSaved(saved, [entry]));
   }
 
   async function read(file: File) {
@@ -169,7 +197,9 @@ export function WordsScreen() {
       if (answer.data.words.length === 0) return setError("Jag hittade inget tydligt att namnge. Prova en annan bild eller kom närmare.");
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = URL.createObjectURL(small.data);
-      setReading({ url: urlRef.current, language: chosen, words: answer.data.words });
+      setReading({ blob: small.data, url: urlRef.current, language: chosen, words: answer.data.words, savedId: null });
+      setTitle(defaultTitle(chosen, new Date().toISOString()));
+      setSaveError(null);
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -184,6 +214,26 @@ export function WordsScreen() {
     setBusy(false);
   }
 
+  /** "Spara kort": the photo made smaller for keeping, with the words and the title, in the store of this phone. */
+  async function saveCard() {
+    if (!reading || !store || reading.savedId || saving) return;
+    if (cards.length >= maxCards) return setSaveError(`Du har ${maxCards} kort. Ta bort något först.`);
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const kept = await downscaleImage(reading.blob, { maxSide: 1280, quality: 0.72 });
+      const at = new Date().toISOString();
+      const card = cardFrom({ title: cleanTitle(title, defaultTitle(reading.language, at)), language: reading.language, words: reading.words, at, hasPhoto: true });
+      await store.save(card, kept.ok ? kept.data : reading.blob);
+      setCards((current) => newestFirst([card, ...current]));
+      setReading((current) => (current ? { ...current, savedId: card.id } : current));
+    } catch {
+      setSaveError("Det gick inte att spara kortet. Försök igen.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function onChosen(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -191,109 +241,106 @@ export function WordsScreen() {
   }
 
   const openCamera = () => (touch && camera.current ? camera : picker).current?.click();
-  const unsaved = reading ? reading.words.filter((word) => !savedKeys.has(savedWordKey({ word: word.word, language: reading.language }))) : [];
+  const openCard = cards.find((card) => card.id === openId) ?? null;
+
+  if (practice && store) {
+    return <Practice rows={practice} store={store} onExit={() => setPractice(null)} />;
+  }
 
   return (
     <div className="flex flex-col gap-4" data-testid="words">
-      <p className="text-body text-ink-2">Fota ett rum eller något annat. Jag skriver vad sakerna heter på språket du väljer, direkt i bilden. Tryck på ett ord för att se det på svenska.</p>
-      <ChipRow role="radiogroup" aria-label="Språk" data-testid="words-languages">
-        {wordLanguages.map((entry) => (
-          <Chip key={entry} role="radio" aria-checked={language === entry} selected={language === entry} onClick={() => chooseLanguage(entry)}>
-            {languageLabels[entry]}
+      <ChipRow role="tablist" aria-label="Glosor" data-testid="words-tabs">
+        {(Object.keys(tabLabels) as Tab[]).map((entry) => (
+          <Chip
+            key={entry}
+            role="tab"
+            aria-selected={tab === entry}
+            selected={tab === entry}
+            count={entry === "cards" ? cards.length : entry === "table" ? wordCount : undefined}
+            onClick={() => {
+              setTab(entry);
+              if (entry !== "cards") setOpenId(null);
+            }}
+            data-testid={`words-tab-${entry}`}
+          >
+            {tabLabels[entry]}
           </Chip>
         ))}
       </ChipRow>
 
-      {busy ? (
-        <div className="flex flex-col items-center gap-3 py-6" data-testid="words-reading">
-          <AiWorking label="Läser bilden …" />
-          <Button variant="quiet" onClick={cancel}>
-            Avbryt
-          </Button>
-        </div>
-      ) : (
-        <Button fullWidth onClick={openCamera} data-testid="words-photo-button">
-          <CameraIcon size={22} />
-          {reading ? "Fota något nytt" : "Fota"}
-        </Button>
-      )}
-      {!busy && touch ? (
-        <Button variant="text" fullWidth onClick={() => picker.current?.click()} data-testid="words-album">
-          Välj från album
-        </Button>
-      ) : null}
-      {error ? <Notice role="alert">{error}</Notice> : null}
-
-      {reading && !busy ? (
-        <section className="flex flex-col gap-3" aria-label="Orden i bilden">
-          <LabelledPhoto reading={reading} savedKeys={savedKeys} />
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-section-label text-ink-2">
-              {languageLabels[reading.language]}, {reading.words.length} ord
-            </h2>
-            {unsaved.length > 0 ? (
-              <Button variant="compact" onClick={() => update(withSaved(saved, unsaved.map((word) => entryOf(word, reading.language))))} data-testid="words-save-all">
-                Spara alla
-              </Button>
-            ) : null}
-          </div>
-          <ul className="flex flex-col rounded-lg bg-surface" data-testid="words-list">
-            {reading.words.map((word) => {
-              const isSaved = savedKeys.has(savedWordKey({ word: word.word, language: reading.language }));
-              return (
-                <li key={word.word} className="flex min-h-12 items-center gap-3 border-t border-hairline py-1 pr-1 pl-4 first:border-t-0">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-row-title text-ink">{word.word}</span>
-                    <span className="block truncate text-meta text-ink-2">{word.swedish}</span>
-                  </span>
-                  <Chip selected={isSaved} aria-pressed={isSaved} aria-label={`${isSaved ? "Ta bort" : "Spara"} ${word.word}`} onClick={() => toggleSaved(word, reading.language)}>
-                    {isSaved ? "Sparad" : "Spara"}
-                  </Chip>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      {saved.length > 0 ? (
-        <section className="flex flex-col gap-2" aria-labelledby="words-saved-heading">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="words-saved-heading" className="text-section-label text-ink-2">
-              Sparade ord ({saved.length})
-            </h2>
-            <Button
-              variant="compact"
-              onClick={() =>
-                requestDelete({ question: "Ta bort alla sparade ord?", detail: "Orden finns bara på den här telefonen.", onConfirm: () => update([]) })
-              }
-              data-testid="words-clear"
-            >
-              Töm listan
-            </Button>
-          </div>
-          <ul className="flex flex-col rounded-lg bg-surface" data-testid="words-saved">
-            {saved.map((entry) => (
-              <li key={savedWordKey(entry)} className="flex min-h-14 items-center gap-3 border-t border-hairline py-1 pr-1 pl-4 first:border-t-0">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-row-title text-ink">{entry.word}</span>
-                  <span className="block truncate text-meta text-ink-2">
-                    {entry.swedish} · {isWordLanguage(entry.language) ? languageLabels[entry.language] : ""}
-                  </span>
-                </span>
-                <TrashButton label={`Ta bort ${entry.word}`} onPress={() => update(withoutSaved(saved, entry))} />
-              </li>
+      {tab === "photo" ? (
+        <>
+          <p className="text-body text-ink-2">Fota ett rum eller något annat. Jag skriver vad sakerna heter på språket du väljer, direkt i bilden. Tryck på ett ord för att se det på svenska.</p>
+          <ChipRow role="radiogroup" aria-label="Språk" data-testid="words-languages">
+            {wordLanguages.map((entry) => (
+              <Chip key={entry} role="radio" aria-checked={language === entry} selected={language === entry} onClick={() => chooseLanguage(entry)}>
+                {languageLabels[entry]}
+              </Chip>
             ))}
-          </ul>
-        </section>
+          </ChipRow>
+          {busy ? (
+            <div className="flex flex-col items-center gap-3 py-6" data-testid="words-reading">
+              <AiWorking label="Läser bilden …" />
+              <Button variant="quiet" onClick={cancel}>
+                Avbryt
+              </Button>
+            </div>
+          ) : (
+            <Button fullWidth onClick={openCamera} data-testid="words-photo-button">
+              <CameraIcon size={22} />
+              {reading ? "Fota något nytt" : "Fota"}
+            </Button>
+          )}
+          {!busy && touch ? (
+            <Button variant="text" fullWidth onClick={() => picker.current?.click()} data-testid="words-album">
+              Välj från album
+            </Button>
+          ) : null}
+          {error ? <Notice role="alert">{error}</Notice> : null}
+          {reading && !busy ? (
+            <ReadingResult
+              key={reading.url}
+              reading={reading}
+              title={title}
+              onTitle={setTitle}
+              onSave={() => void saveCard()}
+              saving={saving}
+              saveError={saveError}
+              persistent={store?.persistent ?? true}
+              onShowCard={() => {
+                setOpenId(reading.savedId);
+                setTab("cards");
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
+
+      {tab === "cards" && store ? (
+        openCard ? (
+          <CardView
+            key={openCard.id}
+            card={openCard}
+            store={store}
+            onBack={() => setOpenId(null)}
+            onChanged={(next) => setCards((current) => current.map((card) => (card.id === next.id ? next : card)))}
+            onDeleted={(id) => {
+              setCards((current) => current.filter((card) => card.id !== id));
+              setOpenId(null);
+            }}
+            onPractice={setPractice}
+          />
+        ) : (
+          <CardsList cards={cards} store={store} onOpen={setOpenId} />
+        )
+      ) : null}
+
+      {tab === "table" && store ? <WordTable cards={cards} onPractice={setPractice} /> : null}
+
+      {store && !store.persistent && tab !== "photo" ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?).</p> : null}
 
       {touch ? <input ref={camera} type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" data-testid="words-camera" className="sr-only" onChange={onChosen} /> : null}
       <input ref={picker} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" data-testid="words-file" className="sr-only" onChange={onChosen} />
-      {dialog}
     </div>
   );
 }
-
-/** The text for a failed reading when the model could not be reached. */
-export const wordsUnavailableText = errorMessages.ai_unavailable;
