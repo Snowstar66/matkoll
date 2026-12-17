@@ -142,8 +142,9 @@ export function MenuAdvisor({
   // "Mer om rätten" on a proposal: the dish (an index into the menu) whose sheet is open.
   const [infoIndex, setInfoIndex] = useState<number | null>(null);
   const [showTonight, setShowTonight] = useState(false);
-  // The last menu, kept on this phone until a new one is read or "Rensa" (saved-menu-store). Read after hydration only.
-  const [saved, setSaved] = useState<SavedMenu | null>(null);
+  // The last menu, kept on this phone until a new one is read or "Rensa" (saved-menu-store). Read when the start screen is
+  // drawn (after hydration, since nothing is drawn before), so `forgetSaved` only has to ask for a new drawing.
+  const [, redraw] = useState(0);
   const restoredChecked = useRef(false);
   const tonight = useTonight();
   const { people } = usePeople(members, profiles);
@@ -204,7 +205,6 @@ export function MenuAdvisor({
     if (!mounted || !enabled || restoredChecked.current) return;
     restoredChecked.current = true;
     const kept = readSavedMenu();
-    setSaved(kept);
     if (kept && !initialMenu && !(startWithMenuText && startWithMenuText.trim() !== "")) open(kept);
     // open is re-made every render; only the first check matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,7 +215,6 @@ export function MenuAdvisor({
     if (!reading || reading.menu.ratter.length === 0 || (stage !== "answer" && stage !== "choice" && stage !== "menu")) return;
     const next: SavedMenu = { v: 1, savedAt: new Date().toISOString(), stage, reading, options: journey.options, choices: journey.choices };
     writeSavedMenu(next);
-    setSaved(next);
   }, [reading, journey, stage]);
 
   if (!mounted) return null;
@@ -258,7 +257,7 @@ export function MenuAdvisor({
 
   function forgetSaved() {
     clearSavedMenu();
-    setSaved(null);
+    redraw((count) => count + 1);
   }
 
   function apply(next: MenuReading, partialCount: number | null = null) {
@@ -591,6 +590,8 @@ export function MenuAdvisor({
   const drinkPerson = company.find((person) => person.id === drinkOf);
   const dishPerson = company.find((person) => person.id === dishOf);
 
+  // The kept menu, for the card on the start screen only; drawn after hydration, so storage can be read.
+  const savedForCard = stage === "start" ? readSavedMenu() : null;
   let content: ReactNode;
   if (showTonight) {
     content = (
@@ -748,11 +749,11 @@ export function MenuAdvisor({
         onTonight={() => setShowTonight(true)}
         slot={startSlot}
         saved={
-          saved
+          savedForCard
             ? {
-                title: saved.reading.menu.restaurang?.trim() || "Meny utan namn",
-                when: savedWhenText(saved.savedAt),
-                onOpen: () => open(saved),
+                title: savedForCard.reading.menu.restaurang?.trim() || "Meny utan namn",
+                when: savedWhenText(savedForCard.savedAt),
+                onOpen: () => open(savedForCard),
                 onClear: forgetSaved,
               }
             : null

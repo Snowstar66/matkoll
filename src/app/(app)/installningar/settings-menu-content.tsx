@@ -126,7 +126,10 @@ export async function SettingsMenuContent() {
     },
     {
       label: "Funktioner",
-      rows: [{ href: settingsPageHref("tillval"), icon: "sliders", tile: "mint", title: "Tillval", deviceValue: "areas" }],
+      rows: [
+        { href: settingsPageHref("tillval"), icon: "sliders", tile: "mint", title: "Tillval", deviceValue: "areas" },
+        { href: settingsPageHref("glosor"), icon: "globe", tile: "sky", title: "Glosor", onlyWithOption: "wordLearning" },
+      ],
     },
     {
       label: "Om appen",

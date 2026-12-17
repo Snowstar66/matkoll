@@ -727,8 +727,9 @@ export function ShoppingList({
         // "Viktig": a flag just toggled shows at once; a line in the basket is bought, so it carries no flag.
         const flagged = !checked && (flagChanges[line.key] ?? line.flagged === true);
         if (checked === line.checked && flagged === (line.flagged === true)) return line;
-        const { flagged: _was, ...rest } = line;
-        return flagged ? { ...rest, checked, flagged: true as const } : { ...rest, checked };
+        const unflagged = { ...line, checked };
+        delete unflagged.flagged;
+        return flagged ? { ...unflagged, flagged: true as const } : unflagged;
       }),
     [planId, removal.shown, checks, flagChanges],
   );

@@ -15,6 +15,7 @@ export const optionGroups = [
   { id: "nutrition", label: "Näring" },
   { id: "menu", label: "Äta ute" },
   { id: "things", label: "Förrådet" },
+  { id: "language", label: "Språk" },
   { id: "dagens", label: "Dagens" },
   { id: "shared", label: "Delade recept" },
   { id: "debug", label: "Felsökning" },
@@ -70,6 +71,13 @@ export const options = [
     group: "things",
     label: "Fota med telefonens kamera",
     hint: "Använder telefonens egen kamera-app, så din blixt och dina kamerainställningar gäller. Du tar en bild i taget i stället för flera i rad. Snabbkameran i appen kan inte använda blixten på iPhone",
+    defaultOn: false,
+  },
+  {
+    id: "wordLearning",
+    group: "language",
+    label: "Glosor",
+    hint: "Fota ett rum och se vad sakerna heter på engelska, spanska, tyska eller franska, direkt i bilden. Varje bild kostar ett AI-anrop",
     defaultOn: false,
   },
   {

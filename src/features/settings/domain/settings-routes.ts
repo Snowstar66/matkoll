@@ -36,6 +36,8 @@ export const settingsPages = [
   "ai-kostnad",
   // Startrecept: the owner's pack of starter recipes; its row shows only for the owner.
   "startrecept",
+  // Glosor (Tillval): photograph a room and see the things named in another language; its row shows only while the Tillval is on.
+  "glosor",
 ] as const;
 
 export type SettingsPage = (typeof settingsPages)[number];

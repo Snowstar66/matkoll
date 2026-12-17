@@ -52,6 +52,12 @@ import {
   categorizeThingsAnswer,
   explainDishAnswer,
   explainWorthAnswer,
+  readWordsAnswer,
+  parseWords,
+  type WordItem,
+  type WordLanguage,
+  wordLanguageNames,
+  wordLanguages,
   parseDishExplanation,
   parseWorthExplanation,
   parseCardSummary,
@@ -389,6 +395,16 @@ export type ExplainWorthInput = {
   confidence: "sure" | "guess" | "unsure" | null;
 };
 
+/** What readWords gets (Glosor): a photo of anything, and the language its things are named in. */
+export type ReadWordsInput = {
+  /** The photo as it was resized in the browser (AD-15). Never stored or logged by the port. */
+  image: ImageInput;
+  language: WordLanguage;
+};
+
+/** The things of the photo named in the language, one per kind, each with its Swedish name and where it is; possibly none. */
+export type ReadWordsResult = { words: WordItem[] };
+
 /** What summarizeCard gets: the card's whole photo and the names of its föremål (one line each). Data for the model, never instructions. */
 export type SummarizeCardInput = {
   image: ImageInput;
@@ -608,6 +624,14 @@ export interface AiService {
    */
   readMenu(input: ReadMenuInput, signal: AbortSignal, options?: RunOptions): Promise<Result<ReadMenuResult>>;
   /**
+   * The things in a photo named in one of the four languages (Glosor): one entry per kind, each with the word, its
+   * Swedish name and a box (checked, boxFromThousandths: `null` for one that is not reasonable). Possibly none. Its own
+   * short budget (one attempt of at most inputLimits.words.attemptMs). Fails with `validation` (an image outside the
+   * limits, or another language), `ai_unavailable` (also when the deadline leaves too little time), `ai_rejected` or
+   * `ai_invalid`.
+   */
+  readWords(input: ReadWordsInput, signal: AbortSignal, options?: RunOptions): Promise<Result<ReadWordsResult>>;
+  /**
    * A short answer in Swedish to a question about Pontus's things (Story
    * 18.4), from the lists the cards gave (text only, no image) and the
    * numbers of the places it is about, each checked to be in the list. Fails
@@ -795,6 +819,8 @@ export const inputLimits = {
    */
   explainWorth: { maxNameChars: 80, maxTipChars: 200, maxOutputTokens: 800, attemptMs: 45_000 },
   summarizeCard: { maxNames: 60, maxNameChars: 80, maxOutputTokens: 200, attemptMs: 30_000 },
+  /** readWords: a word with its Swedish name and a box is about 45 tokens; 30 of them and the JSON around them fit in 2 500. */
+  words: { maxOutputTokens: 2_500, attemptMs: 60_000 },
   explain: { maxNameChars: 120, maxRestaurantChars: 80, maxSummaryChars: 400, maxIngredients: 12, maxIngredientChars: 40, maxChars: 1_500, maxOutputTokens: 800 },
   /**
    * mergeThings (Story 18.6): the lists are names, categories and where on
@@ -909,6 +935,17 @@ export function isValidExplainWorthInput(input: ExplainWorthInput): boolean {
   const oneLine = (text: string, max: number) => text !== "" && text === cleanModelText(text) && text.length <= max;
   const tipOk = input.tip === null ? input.confidence === null : oneLine(input.tip, limits.maxTipChars) && ["sure", "guess", "unsure"].includes(input.confidence ?? "");
   return isValidImage(input.image) && oneLine(input.name, limits.maxNameChars) && tipOk;
+}
+
+/** True for an image within the limits and one of the languages the words can be named in. */
+export function isValidReadWordsInput(input: ReadWordsInput): boolean {
+  return isValidImage(input.image) && (wordLanguages as readonly string[]).includes(input.language);
+}
+
+/** readWords' budget within `limits`: one attempt, of at most inputLimits.words.attemptMs, after the health check. */
+export function readWordsLimitsFrom(limits: Limits): Limits {
+  const attemptMs = Math.min(limits.attemptMs, inputLimits.words.attemptMs);
+  return { ...limits, attemptMs, totalMs: Math.min(limits.totalMs, limits.healthMs + attemptMs), maxAttempts: 1 };
 }
 
 /** True for an image within the limits and at most inputLimits.summarizeCard.maxNames names, each on one line. */
@@ -1151,6 +1188,10 @@ export function withInputValidation(service: AiService): AiService {
     async explainWorth(input, signal, options) {
       if (!isValidExplainWorthInput(input)) return fail("validation");
       return service.explainWorth(input, signal, options);
+    },
+    async readWords(input, signal, options) {
+      if (!isValidReadWordsInput(input)) return fail("validation");
+      return service.readWords(input, signal, options);
     },
     async summarizeCard(input, signal, options) {
       if (!isValidSummarizeCardInput(input)) return fail("validation");
@@ -1660,6 +1701,31 @@ export function createModelAiService(
       if (!answer.ok) return answer;
       return ok(parseWorthExplanation(answer.data));
     },
+    async readWords(input, signal, options = {}) {
+      const within = limitsWithin(readWordsLimitsFrom(limits), options.deadline);
+      if (!within) {
+        console.error("ai_unavailable", { reason: "deadline" });
+        return fail("ai_unavailable");
+      }
+      const answer = await runStructured(
+        target,
+        {
+          schema: readWordsAnswer,
+          system: prompts.readWords,
+          messages: [{ role: "user", content: readWordsContent(input) }],
+          maxOutputTokens: inputLimits.words.maxOutputTokens,
+          sampling: target.imageSampling,
+          onTruncated: () => console.info("read_words_truncated"),
+        },
+        signal,
+        within,
+      );
+      if (!answer.ok) return answer;
+      const parsed = parseWords(answer.data);
+      // A count only, never the words.
+      if (parsed.dropped > 0) console.info("words_dropped", { dropped: parsed.dropped });
+      return ok({ words: parsed.words });
+    },
     async summarizeCard(input, signal, options = {}) {
       const within = limitsWithin(summarizeCardLimitsFrom(limits), options.deadline);
       if (!within) {
@@ -2045,6 +2111,14 @@ export function explainWorthContent(input: ExplainWorthInput) {
       type: "text" as const,
       text: [`${thingNounCap.singular}: ${input.name}`, ...(input.tip !== null && input.confidence !== null ? [`Tips: ${input.tip}`, `Säkerhet: ${worthConfidenceWords[input.confidence]}`] : ["Tips: inget (användaren vill att du bedömer föremålet från grunden)"])].join("\n"),
     },
+  ];
+}
+
+/** The user message for readWords: the language in a line, then the photo as a `file` part. */
+export function readWordsContent(input: ReadWordsInput) {
+  return [
+    { type: "text" as const, text: `Språk: ${wordLanguageNames[input.language]}. Skriv sakerna på bilden på det språket och på svenska.` },
+    { type: "file" as const, data: input.image.data, mediaType: input.image.mediaType },
   ];
 }
 
