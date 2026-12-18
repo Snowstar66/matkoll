@@ -1,7 +1,7 @@
 import type { Release } from "../release";
 
 export const release: Release = {
-  date: "2026-12-24",
+  date: "2026-12-18",
   title: "Högtider delas med hushållet",
   bullets: [
     "Högtiderna ligger nu hos hushållet i stället för på en enhet: alla i hushållet ser samma julbord, rätter, gäster och inköpslista, på alla sina enheter.",

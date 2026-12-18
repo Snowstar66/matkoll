@@ -105,6 +105,13 @@ describe("OptionSettings", () => {
     expect(screen.getByRole("link", { name: "Öppna tidigare matsedlar" })).toHaveAttribute("href", "/matsedel/tidigare");
   });
 
+  it("has the switch Högtider in Planera veckan, off by default, last", () => {
+    render(<OptionSettings areasEnabled={false} />);
+    const section = screen.getByRole("heading", { name: "Planera veckan" }).nextElementSibling as HTMLElement;
+    expect(within(section).getByRole("switch", { name: /^Högtider/ })).not.toBeChecked();
+    expect(Array.from(section.children).at(-1)?.textContent).toMatch(/^Högtider/);
+  });
+
   it("greys a switch that needs another one and says Kräver, without changing it; an on switch stays free to turn off", async () => {
     render(<OptionSettings areasEnabled={false} />);
     const ute = screen.getByRole("switch", { name: /^Sök restauranger/ });

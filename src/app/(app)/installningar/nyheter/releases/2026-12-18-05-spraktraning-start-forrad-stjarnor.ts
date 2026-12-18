@@ -1,7 +1,7 @@
 import type { Release } from "../release";
 
 export const release: Release = {
-  date: "2026-12-22",
+  date: "2026-12-18",
   title: "Språkträning: startsida, förrådskort, stjärnor och fler att hämta",
   bullets: [
     "Ny startsida i Språkträning: börja träna direkt (dina glosor, fraser eller det du stjärnmärkt) eller lägg till material.",

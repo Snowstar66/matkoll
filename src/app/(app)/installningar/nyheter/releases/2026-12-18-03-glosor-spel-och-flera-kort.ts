@@ -1,7 +1,7 @@
 import type { Release } from "../release";
 
 export const release: Release = {
-  date: "2026-12-20",
+  date: "2026-12-18",
   title: "Glosor: övning som ett spel, flera kort och uppläsning",
   bullets: [
     "Övningen ryms på en skärm utan att scrolla. Bilden är lagom stor, poängen är en stjärna med räknare och stapel, och en låga räknar hur många du kunde i rad. På slutet får du en till tre stjärnor.",

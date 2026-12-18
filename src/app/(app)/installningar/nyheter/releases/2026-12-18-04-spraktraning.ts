@@ -1,7 +1,7 @@
 import type { Release } from "../release";
 
 export const release: Release = {
-  date: "2026-12-21",
+  date: "2026-12-18",
   title: "Språkträning: fraser, nya glosor och egen plats i menyn",
   bullets: [
     "Glosor heter nu Språkträning och ligger i menyn under Inställningar (profilknappen på telefonen, sidomenyn på dator). Slå på den under Inställningar, Tillval.",
