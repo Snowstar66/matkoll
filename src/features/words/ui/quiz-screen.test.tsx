@@ -95,7 +95,7 @@ describe("Prov", () => {
     expect(screen.getByTestId("quiz-name")).toHaveTextContent("Pontus");
   });
 
-  it("marks what is right with an R and what is wrong with a tick, in the margin", async () => {
+  it("marks what is right with an R and what is wrong with an F, in the margin", async () => {
     const u = userEvent.setup();
     show();
     await u.click(screen.getByTestId("quiz-start"));
@@ -105,7 +105,7 @@ describe("Prov", () => {
     await u.click(screen.getByTestId("quiz-handin"));
     const results = screen.getAllByTestId("quiz-result");
     expect(within(results[0]!).getByRole("img", { name: "Rätt" })).toHaveTextContent("R");
-    expect(within(results[1]!).getByRole("img", { name: "Fel" })).toBeInTheDocument();
+    expect(within(results[1]!).getByRole("img", { name: "Fel" })).toHaveTextContent("F");
   });
 
   it("shares the result with the share sheet, or copies it when there is none", async () => {

@@ -113,8 +113,8 @@ function Box({ on }: { on: boolean }) {
 }
 
 /**
- * How the teacher marks. "classic" is as it was in many Swedish schools: an R for what is right and a tick (bock) at what is
- * wrong. "ticks" is the other way people know: a tick for right and a cross for wrong. Change this one word to switch.
+ * How the teacher marks. "classic" is letters anyone reads at once: a red R for what is right and a red F for what is wrong
+ * (fel). "ticks" is the other way people know: a tick for right and a cross for wrong. Change this one word to switch.
  */
 const marking: "classic" | "ticks" = "classic";
 
@@ -136,18 +136,18 @@ function Cross({ label }: { label: string }) {
   );
 }
 
-/** A red R in the margin: "rätt". */
-function RightR() {
+/** A red letter in the margin: R for "rätt", F for "fel". */
+function Letter({ letter, label }: { letter: "R" | "F"; label: string }) {
   return (
-    <span role="img" aria-label="Rätt" className="flex size-[30px] shrink-0 -rotate-6 items-center justify-center text-[1.75rem] leading-none font-bold text-paper-red" style={hand}>
-      R
+    <span role="img" aria-label={label} className={`flex size-[30px] shrink-0 items-center justify-center text-[1.75rem] leading-none font-bold text-paper-red ${letter === "R" ? "-rotate-6" : "rotate-3"}`} style={hand}>
+      {letter}
     </span>
   );
 }
 
 /** The mark of one answer in the margin, as `marking` says. */
 function Mark({ right }: { right: boolean }) {
-  if (marking === "classic") return right ? <RightR /> : <Tick label="Fel" />;
+  if (marking === "classic") return right ? <Letter letter="R" label="Rätt" /> : <Letter letter="F" label="Fel" />;
   return right ? <Tick label="Rätt" /> : <Cross label="Fel" />;
 }
 
