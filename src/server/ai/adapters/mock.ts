@@ -24,6 +24,7 @@ import {
 } from "../schemas";
 import { fromCompactDish } from "../compact-dish";
 import { reportUsage } from "../usage";
+import { recipePages } from "../service";
 import type { AiService, AnalyzeImageResult, SummarizeCardResult, AskThingsInput, AskThingsResult, CategorizeThingsInput, CategorizeThingsResult, ExplainDishInput, ExplainDishResult, ExplainWorthInput, ExplainWorthResult, ThingSearchTermsInput, ThingSearchTermsResult, ListThingsResult, LocateThingInput, LocateThingResult, MatchOffersInput, MatchOffersResult, MergeThingsInput, MergeThingsResult, NowIdeasInput, NowIdeasResult, ParseRecipeInput, ReadShoppingListResult, SuggestDishesInput, SuggestedDish } from "../service";
 import { labelKey } from "@/lib/label-key";
 
@@ -144,8 +145,9 @@ export function normalizeInputText(input: Pick<ParseRecipeInput, "text" | "jsonL
 export function mockKey(input: ParseRecipeInput): string | undefined {
   const text = normalizeInputText(input);
   if (text) return sha256(text);
-  if (input.image) return sha256(input.image.data);
-  return undefined;
+  // Several photos of one recipe: the first page decides, as the one photo does.
+  const first = recipePages(input)[0];
+  return first ? sha256(first.data) : undefined;
 }
 
 function sha256(data: string | Uint8Array): string {

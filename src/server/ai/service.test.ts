@@ -3,6 +3,7 @@ import * as run from "./run";
 import { pantryLines } from "@/lib/suggest-input";
 import { parseEnv } from "@/server/env-schema";
 import { fail, ok } from "@/lib/errors";
+import { maxRecipePages } from "@/lib/images";
 import { createLmStudioTarget } from "./adapters/lmstudio";
 import { prompts } from "./prompts";
 import { defaultLimits, type Limits } from "./run";
@@ -97,6 +98,23 @@ describe("parseRecipe on a model", () => {
     expect(parts.find((part) => part.type === "file")).toMatchObject({ mediaType: "image/png" });
   });
 
+  it("sends the pages of one recipe as numbered photos in one call, and the prompt tells the model to leave out overlap", async () => {
+    const model = fakeModel(recipeAnswer());
+    const pages = [png(), png(), png()];
+    const result = await createModelAiService({ model }).parseRecipe({ image: pages[0], images: pages }, signal());
+    expect(result).toEqual({ ok: true, data: validRecipe });
+    expect(model.doGenerateCalls).toHaveLength(1);
+    const parts = model.doGenerateCalls[0].prompt[1].content as { type: string; text?: string }[];
+    expect(parts.filter((part) => part.type === "text").map((part) => part.text)).toEqual([
+      "Foto 1 av 3 av samma recept:",
+      "Foto 2 av 3 av samma recept:",
+      "Foto 3 av 3 av samma recept:",
+    ]);
+    expect(parts.filter((part) => part.type === "file")).toHaveLength(3);
+    expect(prompts.parseRecipe).toContain("Flera foton av samma recept");
+    expect(prompts.parseRecipe).toContain("överlappa");
+  });
+
   it("gives import_no_recipe when the model says there is no recipe", async () => {
     const model = fakeModel(JSON.stringify({ noRecipe: true, recipe: null }));
     const result = await createModelAiService({ model }).parseRecipe({ text: "Dagens nyheter" }, signal());
@@ -129,6 +147,8 @@ describe("input validation in front of every adapter", () => {
     ["an empty image", { image: { data: new Uint8Array(), mediaType: "image/png" } }],
     ["an image over 1.5 MB", { image: png(inputLimits.maxImageBytes + 1) }],
     ["an image of another type", { image: { data: new Uint8Array([1]), mediaType: "image/gif" } }],
+    ["more pages than a recipe takes", { images: Array.from({ length: maxRecipePages + 1 }, () => png()) }],
+    ["one bad page among several", { images: [png(), { data: new Uint8Array(), mediaType: "image/png" }] }],
   ];
 
   it.each(invalidInputs)("rejects %s with validation, for the mock too", async (_name, input) => {

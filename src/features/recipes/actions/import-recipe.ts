@@ -115,7 +115,7 @@ export async function importRecipe(
     if (!page.ok) return page;
     ({ input: parseInput, source } = page.data);
   } else if (input.kind === "photo") {
-    parseInput = { image: input.image };
+    parseInput = { image: input.image, images: input.images };
     source = { kind: "photo" };
   } else {
     parseInput = { text: input.text };

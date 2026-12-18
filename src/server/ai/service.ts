@@ -1,7 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import { fail, ok, type Result } from "@/lib/errors";
-import { imageMediaTypes, imageSizeOf, maxImageBytes, maxMenuPages } from "@/lib/images";
+import { imageMediaTypes, imageSizeOf, maxImageBytes, maxMenuPages, maxRecipePages } from "@/lib/images";
 import {
   avoidTitleLines,
   cleanModelText,
@@ -134,7 +134,14 @@ export type ParseRecipeInput = {
   jsonLd?: string;
   /** A photo of a cookbook page, already resized in the client (AD-15). */
   image?: ImageInput;
+  /** The pages of one recipe that came as several photos, in order (the first is `image`); the model reads them as one recipe. */
+  images?: ImageInput[];
 };
+
+/** The photos of a recipe, in page order: `images` when there are several, else the one `image`. */
+export function recipePages(input: Pick<ParseRecipeInput, "image" | "images">): ImageInput[] {
+  return input.images && input.images.length > 0 ? input.images : input.image ? [input.image] : [];
+}
 
 /** One pantry entry: a name with an amount and unit, or both `null` when the item is always enough. */
 export type SuggestPantryItem = SuggestPantryEntry;
@@ -909,9 +916,10 @@ export function isValidImage({ data, mediaType }: ImageInput): boolean {
 /** True when the input has something to read and stays within inputLimits. */
 export function isValidParseRecipeInput(input: ParseRecipeInput): boolean {
   const text = (input.text?.trim().length ?? 0) + (input.jsonLd?.trim().length ?? 0);
-  if (text === 0 && !input.image) return false;
-  if (text > inputLimits.maxTextChars) return false;
-  return !input.image || isValidImage(input.image);
+  const pages = recipePages(input);
+  if (text === 0 && pages.length === 0) return false;
+  if (text > inputLimits.maxTextChars || pages.length > maxRecipePages) return false;
+  return pages.every(isValidImage);
 }
 
 /** True for an image within the limits and one of the three places. */
@@ -2359,9 +2367,15 @@ function parseRecipeContent(input: ParseRecipeInput) {
   if (input.jsonLd?.trim()) {
     parts.push({ type: "text", text: `JSON-LD från receptsidan:\n\n${input.jsonLd.trim()}` });
   }
-  if (input.image) {
+  const pages = recipePages(input);
+  if (pages.length === 1) {
     parts.push({ type: "text", text: "Bild av receptet:" });
-    parts.push({ type: "file", data: input.image.data, mediaType: input.image.mediaType });
+    parts.push({ type: "file", data: pages[0]!.data, mediaType: pages[0]!.mediaType });
+  } else {
+    pages.forEach((page, index) => {
+      parts.push({ type: "text", text: `Foto ${index + 1} av ${pages.length} av samma recept:` });
+      parts.push({ type: "file", data: page.data, mediaType: page.mediaType });
+    });
   }
   return parts;
 }
