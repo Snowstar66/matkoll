@@ -28,9 +28,9 @@ import { SpeakButton } from "./speak-button";
 
 type Source = { id: string; label: string; rows: WordRow[] };
 
-const ink = "text-[#1f2933]";
-const red = "text-[#c62828]";
-const paper = "rounded-lg border border-[#e3dcc6] bg-[#fdfaf0] shadow-sm";
+const ink = "text-paper-ink";
+const red = "text-paper-red";
+const paper = "rounded-lg border border-paper-edge bg-paper shadow-sm";
 const hand = { fontFamily: '"Segoe Script", "Bradley Hand", "Marker Felt", "Comic Sans MS", cursive' };
 const letters = ["a", "b", "c", "d", "e"];
 
@@ -38,7 +38,7 @@ const letters = ["a", "b", "c", "d", "e"];
 function Tick() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-      <path d="M3 13.5l5.5 5.5L21 5.5" fill="none" stroke="#c62828" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3 13.5l5.5 5.5L21 5.5" fill="none" stroke="var(--paper-red)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -47,7 +47,7 @@ function Tick() {
 function Cross() {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-      <path d="M5 5l14 14M19 5L5 19" fill="none" stroke="#c62828" strokeWidth="3" strokeLinecap="round" />
+      <path d="M5 5l14 14M19 5L5 19" fill="none" stroke="var(--paper-red)" strokeWidth="3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -182,7 +182,7 @@ function Paper({
   return (
     <div className="flex flex-col gap-4" data-testid="quiz-paper">
       <article className={`${paper} flex flex-col gap-5 p-5 ${ink}`}>
-        <header className="flex flex-col gap-2 border-b-2 border-[#1f2933] pb-3">
+        <header className="flex flex-col gap-2 border-b-2 border-paper-ink pb-3">
           <h2 className="font-serif text-[1.5rem] leading-7 font-bold tracking-wide uppercase">Prov i {languageLabels[language].toLowerCase()}</h2>
           <p className="font-serif text-meta">
             Nivå: {levels[level].label} · {questions.length} frågor · {today}
@@ -218,9 +218,9 @@ function Paper({
                         aria-checked={on}
                         onClick={() => onAnswer(index, at)}
                         data-testid="quiz-option"
-                        className={`flex min-h-tap items-center gap-3 rounded-md border px-3 py-2 text-left font-serif text-body ${on ? "border-[#1f2933] bg-[#efe9d3]" : "border-[#d8d0b8] bg-transparent"}`}
+                        className={`flex min-h-tap items-center gap-3 rounded-md border px-3 py-2 text-left font-serif text-body ${on ? "border-paper-ink bg-paper-fill" : "border-paper-line bg-transparent"}`}
                       >
-                        <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-[#1f2933] text-[0.75rem] font-bold ${on ? "bg-[#1f2933] text-[#fdfaf0]" : ""}`}>
+                        <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-paper-ink text-[0.75rem] font-bold ${on ? "bg-paper-ink text-paper" : ""}`}>
                           {letters[at]}
                         </span>
                         <span className="min-w-0 flex-1 break-words">{option}</span>
@@ -230,7 +230,7 @@ function Paper({
                 </div>
               ) : revealed.has(index) ? (
                 <div className="flex flex-col gap-2" data-testid="quiz-self">
-                  <p className="rounded-md bg-[#efe9d3] px-3 py-2 font-serif text-body">
+                  <p className="rounded-md bg-paper-fill px-3 py-2 font-serif text-body">
                     Svar: <strong>{question.answer}</strong>
                   </p>
                   <div role="radiogroup" aria-label={`Fråga ${index + 1}, hade du rätt?`} className="grid grid-cols-2 gap-2">
@@ -244,7 +244,7 @@ function Paper({
                         role="radio"
                         aria-checked={answers[index] === entry.value}
                         onClick={() => onAnswer(index, entry.value)}
-                        className={`min-h-tap rounded-md border px-3 py-2 font-serif text-body ${answers[index] === entry.value ? "border-[#1f2933] bg-[#efe9d3] font-bold" : "border-[#d8d0b8]"}`}
+                        className={`min-h-tap rounded-md border px-3 py-2 font-serif text-body ${answers[index] === entry.value ? "border-paper-ink bg-paper-fill font-bold" : "border-paper-line"}`}
                       >
                         {entry.label}
                       </button>
@@ -256,7 +256,7 @@ function Paper({
                   type="button"
                   onClick={() => setRevealed((current) => new Set([...current, index]))}
                   data-testid="quiz-reveal"
-                  className="min-h-tap self-start rounded-md border border-[#1f2933] px-4 py-2 font-serif text-body font-bold"
+                  className="min-h-tap self-start rounded-md border border-paper-ink px-4 py-2 font-serif text-body font-bold"
                 >
                   Visa facit
                 </button>
@@ -280,7 +280,7 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
   return (
     <div className="flex flex-col gap-4" data-testid="quiz-marked">
       <article className={`${paper} flex flex-col gap-5 p-5 ${ink}`}>
-        <header className="flex flex-col gap-3 border-b-2 border-[#1f2933] pb-4">
+        <header className="flex flex-col gap-3 border-b-2 border-paper-ink pb-4">
           <h2 className="font-serif text-[1.5rem] leading-7 font-bold tracking-wide uppercase">Prov i {languageLabels[language].toLowerCase()}</h2>
           <p className="font-serif text-meta">Nivå: {levels[level].label}</p>
           <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${red}`} style={hand}>
@@ -304,7 +304,7 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
         </header>
         <ol className="flex flex-col gap-4">
           {marked.results.map((result, index) => (
-            <li key={result.question.id} className="flex gap-3 border-b border-dashed border-[#d8d0b8] pb-3 last:border-b-0" data-testid="quiz-result" data-right={result.right}>
+            <li key={result.question.id} className="flex gap-3 border-b border-dashed border-paper-line pb-3 last:border-b-0" data-testid="quiz-result" data-right={result.right}>
               <span className="mt-0.5">{result.right ? <Tick /> : <Cross />}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-serif">
                 <span className="text-body">
@@ -312,7 +312,7 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
                   {result.question.prompt}
                 </span>
                 {result.question.kind === "choice" && typeof result.answer === "number" ? (
-                  <span className={`text-meta ${result.right ? "" : "line-through decoration-[#c62828]"}`}>Ditt svar: {result.question.options[result.answer]}</span>
+                  <span className={`text-meta ${result.right ? "" : "line-through decoration-paper-red"}`}>Ditt svar: {result.question.options[result.answer]}</span>
                 ) : null}
                 {result.question.kind === "choice" && result.answer === null ? <span className="text-meta italic">Obesvarad</span> : null}
                 {result.question.kind === "self" ? <span className="text-meta">Samvetsfråga: du rättade dig själv {result.answer === true ? "rätt" : result.answer === false ? "fel" : "inte alls"}</span> : null}
