@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 async function recipeOf(user: TestUser): Promise<string> {
-  const made = await user.db.from("recipe").insert({ title: "Sillsallad", original_servings: 4, source_kind: "manual" }).select("id").single();
+  const made = await user.db.from("recipe").insert({ title: "Sillsallad", original_servings: 4, source_kind: "url", source_url: `https://www.koket.se/${crypto.randomUUID()}` }).select("id").single();
   expect(made.error).toBeNull();
   return made.data!.id;
 }
