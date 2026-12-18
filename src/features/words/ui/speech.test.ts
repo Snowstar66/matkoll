@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pickVoice, resetSpeech, speak, speechProblem, startWaitMs } from "./speech";
+import { pickVoice, resetSpeech, speak, speechProblem, speechStatus, startWaitMs } from "./speech";
 
 const voice = (lang: string, name = lang) => ({ lang, name });
 
@@ -109,5 +109,14 @@ describe("speak", () => {
     vi.advanceTimersByTime(startWaitMs * 2);
     expect(spoken).toHaveLength(1);
     expect(speechProblem()).toBeNull();
+  });
+
+  it("says in words what happened: that it started and how long it took, with a hint about the sound", () => {
+    speak("el agua", "es");
+    expect(speechStatus()).toMatch(/Läser upp/);
+    (spoken[0] as unknown as { onstart: () => void }).onstart();
+    expect(speechStatus()).toMatch(/startade/);
+    (spoken[0] as unknown as { onend: () => void }).onend();
+    expect(speechStatus()).toMatch(/tog .* s\..*mediavolymen/);
   });
 });

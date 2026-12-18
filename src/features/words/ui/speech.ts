@@ -45,6 +45,17 @@ export function warmVoices(): () => void {
   return () => synth.removeEventListener?.("voiceschanged", ask);
 }
 
+/** An iPhone or iPad: its speech is silenced by the ringer switch, and picks its own voice best. */
+export const isIos = () => typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+/** The reading, said in words after a tap: which voice, whether it began and how long it took. For finding out why nothing is heard. */
+let status: string | null = null;
+export const speechStatus = () => status;
+function setStatus(next: string | null) {
+  status = next;
+  for (const listener of listeners) listener();
+}
+
 /** How long a reading may take to start before it is called silent. */
 export const startWaitMs = 2000;
 let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +65,7 @@ let watchdog: ReturnType<typeof setTimeout> | undefined;
  * reading that has not started after startWaitMs (some phones accept a voice and say nothing) is tried once more with
  * the language only and no chosen voice, and if that is silent too, the person is told to check the volume.
  */
-export function speak(text: string, language: WordLanguage, withVoice = true) {
+export function speak(text: string, language: WordLanguage, withVoice = !isIos()) {
   if (!speechAvailable()) return;
   try {
     const synth = window.speechSynthesis;
@@ -72,7 +83,16 @@ export function speak(text: string, language: WordLanguage, withVoice = true) {
     if (voice && withVoice) utterance.voice = voice as SpeechSynthesisVoice;
     utterance.rate = 0.9;
     clearTimeout(watchdog);
-    utterance.onstart = () => clearTimeout(watchdog);
+    const tapped = Date.now();
+    setStatus(`Läser upp ”${text}” (${voiceTags[language]}${voice && withVoice ? `, röst ${voice.name}` : ", telefonens egen röst"}) …`);
+    utterance.onstart = () => {
+      clearTimeout(watchdog);
+      setStatus(`Uppläsningen startade (${voiceTags[language]}${voice && withVoice ? `, röst ${voice.name}` : ", telefonens egen röst"}).`);
+    };
+    utterance.onend = () => {
+      const took = Date.now() - tapped;
+      setStatus(`Uppläsningen tog ${(took / 1000).toFixed(1).replace(".", ",")} s.${isIos() ? " Hörs inget: ringsignalsknappen på sidan av telefonen får inte stå på ljudlöst (uppläsningen följer den), och volymen ska vara uppe." : " Hörs inget: kontrollera att mediavolymen är uppe."}`);
+    };
     watchdog = setTimeout(() => {
       if (held !== utterance) return;
       synth.cancel();
@@ -110,4 +130,5 @@ export function resetSpeech() {
   clearTimeout(watchdog);
   held = null;
   problem = null;
+  status = null;
 }
