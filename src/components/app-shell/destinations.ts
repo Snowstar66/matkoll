@@ -34,15 +34,15 @@ export type Destination = {
 
 /** The five main surfaces, in tab order (EXPERIENCE.md, Information Architecture). */
 export const mainDestinations: readonly Destination[] = [
-  { href: "/recept", helpId: "recept", tone: "warm", label: "Recept", Icon: RecipesIcon, FilledIcon: RecipesFilledIcon, aiKinds: ["suggest", "import"] },
+  { href: "/recept", helpId: "recept", label: "Recept", Icon: RecipesIcon, FilledIcon: RecipesFilledIcon, aiKinds: ["suggest", "import"], tone: "warm" },
   // At 200 % zoom even "Matsedel" is wider than its tab, so it breaks too.
-  { href: "/matsedel", helpId: "matsedel", tone: "sky", label: "Matsedel", labelParts: ["Mat", "sedel"], Icon: MealPlanIcon, FilledIcon: MealPlanFilledIcon },
+  { href: "/matsedel", helpId: "matsedel", label: "Matsedel", labelParts: ["Mat", "sedel"], Icon: MealPlanIcon, FilledIcon: MealPlanFilledIcon, tone: "sky" },
   // Story 10.4: "Inköpslista" (was "Lista") and "Matvaror" (was "Hemma",
   // the name of the first place too). The routes stay, so bookmarks work.
-  { href: "/lista", helpId: "inkopslista", tone: "sand", label: "Inköpslista", labelParts: ["Inköps", "lista"], Icon: CartIcon, FilledIcon: CartFilledIcon, newsTab: "lista", badgeUnit: ["ny ändring", "nya ändringar"] },
-  { href: "/hemma", helpId: "matvaror", tone: "mint", label: "Matvaror", labelParts: ["Mat", "varor"], Icon: CarrotIcon, FilledIcon: CarrotFilledIcon, aiKinds: ["analyze"] },
+  { href: "/lista", helpId: "inkopslista", label: "Inköpslista", labelParts: ["Inköps", "lista"], Icon: CartIcon, FilledIcon: CartFilledIcon, newsTab: "lista", badgeUnit: ["ny ändring", "nya ändringar"], tone: "sand" },
+  { href: "/hemma", helpId: "matvaror", label: "Matvaror", labelParts: ["Mat", "varor"], Icon: CarrotIcon, FilledIcon: CarrotFilledIcon, aiKinds: ["analyze"], tone: "mint" },
   // Epic 18: the things of the home (tools, the storage room), kept apart from the food.
-  { href: "/prylar", helpId: "forrad", tone: "sky", label: "Förråd", Icon: BoxIcon, FilledIcon: BoxFilledIcon, aiKinds: ["things"], newsTab: "prylar", badgeUnit: ["nytt kort", "nya kort"] },
+  { href: "/prylar", helpId: "forrad", label: "Förråd", Icon: BoxIcon, FilledIcon: BoxFilledIcon, aiKinds: ["things"], newsTab: "prylar", badgeUnit: ["nytt kort", "nya kort"], tone: "sky" },
 ];
 
 /** Settings: reached from the P button on a phone (Story 19.2), the bottom of the side menu on desktop. */

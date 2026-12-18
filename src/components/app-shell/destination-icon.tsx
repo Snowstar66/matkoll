@@ -9,10 +9,10 @@ import type { Destination } from "./destinations";
 export function DestinationIcon({ destination, current, size }: { destination: Destination; current: boolean; size: number }) {
   const { Icon, FilledIcon, tone } = destination;
   if (current && FilledIcon) return <FilledIcon size={size} className="text-accent" />;
-  // The colour comes from html[data-icons="color"] (globals.css) and only for the icons that are not the current one.
+  // The colour comes from html[data-icons="color"] (globals.css) and only for the icons that are not the current one. A div, not a span: the label stays the first span of the link.
   return (
-    <span className="flex" data-icon-tone={current ? undefined : tone}>
+    <div className="flex" data-icon-tone={current ? undefined : tone}>
       <Icon size={size} tinted={current} />
-    </span>
+    </div>
   );
 }
