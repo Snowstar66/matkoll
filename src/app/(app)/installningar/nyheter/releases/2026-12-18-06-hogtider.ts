@@ -1,7 +1,7 @@
 import type { Release } from "../release";
 
 export const release: Release = {
-  date: "2026-12-23",
+  date: "2026-12-18",
   title: "Högtider: planera julbordet, påsk eller midsommar",
   bullets: [
     "Ny sida Högtider (slå på under Inställningar, Tillval, Planera veckan). Du når den från ett kort överst i Matsedel. Starta Jul, Nyår, Påsk, Midsommar, Kräftskiva eller ett eget tillfälle. Dagen föreslås, och du anger antal gäster.",

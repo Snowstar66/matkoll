@@ -435,6 +435,84 @@ isOneToOne: false
       referencedColumns: ["id","household_id"]
     }
                   ]
+                },"occasion": {
+                  Row: {
+                    "created_at": string,"day": string | null,"guests": number,"household_id": string,"id": string,"name": string,"status": string,"type": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"day"?: string | null,"guests"?: number,"household_id"?: string,"id"?: string,"name": string,"status"?: string,"type": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"day"?: string | null,"guests"?: number,"household_id"?: string,"id"?: string,"name"?: string,"status"?: string,"type"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "occasion_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "household"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"occasion_check": {
+                  Row: {
+                    "created_at": string,"household_id": string,"id": string,"line_key": string,"occasion_id": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key": string,"occasion_id": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key"?: string,"occasion_id"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "occasion_check_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "household"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "occasion_check_occasion_fkey"
+      columns: ["occasion_id","household_id"]
+isOneToOne: false
+      referencedRelation: "occasion"
+      referencedColumns: ["id","household_id"]
+    }
+                  ]
+                },"occasion_dish": {
+                  Row: {
+                    "course": string,"created_at": string,"household_id": string,"id": string,"occasion_id": string,"per_guest": number,"position": number,"prep_days": number,"recipe_id": string | null,"title": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "course": string,"created_at"?: string,"household_id"?: string,"id"?: string,"occasion_id": string,"per_guest"?: number,"position"?: number,"prep_days"?: number,"recipe_id"?: string | null,"title": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "course"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"occasion_id"?: string,"per_guest"?: number,"position"?: number,"prep_days"?: number,"recipe_id"?: string | null,"title"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "occasion_dish_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "household"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "occasion_dish_occasion_fkey"
+      columns: ["occasion_id","household_id"]
+isOneToOne: false
+      referencedRelation: "occasion"
+      referencedColumns: ["id","household_id"]
+    },{
+      foreignKeyName: "occasion_dish_recipe_fkey"
+      columns: ["recipe_id","household_id"]
+isOneToOne: false
+      referencedRelation: "recipe"
+      referencedColumns: ["id","household_id"]
+    }
+                  ]
                 },"offer_idea_set": {
                   Row: {
                     "claimed_at": string,"created_at": string,"error_code": string | null,"household_id": string,"id": string,"ideas": NonNullable<Json>,"intro": string,"status": string,"updated_at": string,"user_id": string | null,"week_start": string
