@@ -72,7 +72,7 @@ export function TextSettings() {
         />
         <SwitchRow
           label="Färgglada ikoner"
-          hint="Ikonerna i menyn får olika färger: grönt, blått, sand och orange. Gäller bara den här enheten."
+          hint="Ikonerna i menyn får riktiga färger: orange morot, grönt, blått och brunt. Gäller bara den här enheten."
           on={choice.colorIcons === true}
           onToggle={() => choose({ ...choice, colorIcons: choice.colorIcons !== true })}
         />

@@ -1060,10 +1060,7 @@ html[data-bold] {
   }
 }
 
-/* Färgglada ikoner (Inställningar → Utseende): the menu's icons in four colours, set as data-icons on <html> before first paint
-   (src/lib/text-size.ts). Only the icons that are not the current one; the current one keeps the accent. Darkened a little so a
-   line icon keeps 3:1 against the bar, in both themes. */
-html[data-icons="color"] [data-icon-tone="mint"] { color: var(--mint-ink); }
-html[data-icons="color"] [data-icon-tone="sky"] { color: var(--sky-ink); }
-html[data-icons="color"] [data-icon-tone="sand"] { color: var(--sand-ink); }
-html[data-icons="color"] [data-icon-tone="warm"] { color: color-mix(in oklab, var(--warm) 70%, var(--ink)); }
+/* Färgglada ikoner (Inställningar → Utseende): the menu shows its icons in several colours (src/components/icons-color.tsx)
+   instead of the line icons while data-icons is set on <html> before first paint (src/lib/text-size.ts). */
+html:not([data-icons="color"]) [data-icon-color] { display: none; }
+html[data-icons="color"] [data-icon-plain] { display: none; }
