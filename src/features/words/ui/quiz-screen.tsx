@@ -16,6 +16,7 @@ import {
   missedKeys,
   type Question,
   questionCount,
+  shareText,
   sizeLabels,
   sizes,
 } from "../domain/quiz";
@@ -111,22 +112,43 @@ function Box({ on }: { on: boolean }) {
   );
 }
 
-/** A red tick in the margin: "rätt". */
-function Tick() {
+/**
+ * How the teacher marks. "classic" is as it was in many Swedish schools: an R for what is right and a tick (bock) at what is
+ * wrong. "ticks" is the other way people know: a tick for right and a cross for wrong. Change this one word to switch.
+ */
+const marking: "classic" | "ticks" = "classic";
+
+/** A red tick in the margin. */
+function Tick({ label }: { label: string }) {
   return (
-    <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+    <svg width="30" height="30" viewBox="0 0 24 24" role="img" aria-label={label} className="shrink-0">
       <path d="M2.5 13.5l6 6L22 4" fill="none" stroke="var(--paper-red)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-/** A red cross in the margin: "fel". */
-function Cross() {
+/** A red cross in the margin. */
+function Cross({ label }: { label: string }) {
   return (
-    <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+    <svg width="30" height="30" viewBox="0 0 24 24" role="img" aria-label={label} className="shrink-0">
       <path d="M4 4l16 16M20 4L4 20" fill="none" stroke="var(--paper-red)" strokeWidth="2.8" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** A red R in the margin: "rätt". */
+function RightR() {
+  return (
+    <span role="img" aria-label="Rätt" className="flex size-[30px] shrink-0 -rotate-6 items-center justify-center text-[1.75rem] leading-none font-bold text-paper-red" style={hand}>
+      R
+    </span>
+  );
+}
+
+/** The mark of one answer in the margin, as `marking` says. */
+function Mark({ right }: { right: boolean }) {
+  if (marking === "classic") return right ? <RightR /> : <Tick label="Fel" />;
+  return right ? <Tick label="Rätt" /> : <Cross label="Fel" />;
 }
 
 export function QuizScreen({ sources, language, onLanguage, onPractice, onExit }: { sources: readonly Source[]; language: WordLanguage; onLanguage: (language: WordLanguage) => void; onPractice: (rows: WordRow[]) => void; onExit: () => void }) {
@@ -340,6 +362,24 @@ function Paper({
 
 function Marking({ marked, language, level, onAgain, onPractice, onDone }: { marked: Marked; language: WordLanguage; level: Level; onAgain: () => void; onPractice: () => void; onDone: () => void }) {
   const missed = marked.total - marked.score;
+  const [shared, setShared] = useState<string | null>(null);
+
+  /** The phone's share sheet where there is one, else the text is copied. */
+  async function share() {
+    const text = shareText(marked, { languageLabel: languageLabels[language], levelLabel: levels[level].label });
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: "Mitt språkprov", text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setShared("Resultatet är kopierat. Klistra in det där du vill dela det.");
+    } catch (error) {
+      // Closing the share sheet is not a problem.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setShared("Det gick inte att dela. Försök igen.");
+    }
+  }
   return (
     <div className="flex flex-col gap-4" data-testid="quiz-marked">
       <Sheet>
@@ -378,7 +418,7 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
         <ol className="flex flex-col gap-5">
           {marked.results.map((result, index) => (
             <li key={result.question.id} className="relative flex flex-col" data-testid="quiz-result" data-right={result.right}>
-              <span className="absolute top-0 -left-11">{result.right ? <Tick /> : <Cross />}</span>
+              <span className="absolute top-0 -left-11"><Mark right={result.right} /></span>
               <div className={`${typed} flex items-baseline gap-2 text-body leading-[28px]`}>
                 <span className="font-bold">{index + 1}.</span>
                 <span className="min-w-0 flex-1 break-words">{result.question.prompt}</span>
@@ -404,6 +444,14 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
           ))}
         </ol>
       </Sheet>
+      <Button variant="secondary" fullWidth onClick={() => void share()} data-testid="quiz-share">
+        Dela resultatet
+      </Button>
+      {shared ? (
+        <p className="text-meta text-ink-2" role="status" data-testid="quiz-shared">
+          {shared}
+        </p>
+      ) : null}
       {missed > 0 ? (
         <Button fullWidth onClick={onPractice} data-testid="quiz-practice-missed">
           Öva på det som blev fel ({missed})
