@@ -8,6 +8,7 @@ import { Chip, ChipRow } from "@/components/chip";
 import { LanguageChips } from "./language-chips";
 import { allItems, type Phrase, phraseRows, readExtras, readStars, writeExtras, writeStars } from "../domain/phrases";
 import { PhrasesView } from "./phrases-view";
+import { QuizScreen } from "./quiz-screen";
 import { SpeechNote } from "./speak-button";
 import { CameraIcon } from "@/components/icons";
 import { FieldLabel, Input } from "@/components/field";
@@ -36,15 +37,15 @@ import { WordTable } from "./word-table";
 
 const noopSubscribe = () => () => {};
 
-type Tab = "start" | "photo" | "cards" | "table" | "phrases";
+type Tab = "start" | "photo" | "cards" | "table" | "phrases" | "quiz";
 /** One photo read: its words, the title it would get as a card, and where it is in saving. */
 type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title: string; savedId: string | null; saving: boolean; saveError: string | null };
 
 /** At most this many photos are read at once from the album. */
 const maxPhotosAtOnce = 5;
 
-const tabs: readonly Tab[] = ["start", "photo", "cards", "table", "phrases"];
-const tabLabels: Record<Tab, string> = { start: "Start", photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser" };
+const tabs: readonly Tab[] = ["start", "photo", "cards", "table", "phrases", "quiz"];
+const tabLabels: Record<Tab, string> = { start: "Start", photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser", quiz: "Prov" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
 function ReadingResult({
@@ -385,6 +386,9 @@ export function WordsScreen() {
             <Button variant="secondary" fullWidth onClick={() => setTab("phrases")} data-testid="start-practice-phrases">
               Öva fraser
             </Button>
+            <Button variant="secondary" fullWidth onClick={() => setTab("quiz")} data-testid="start-quiz">
+              Gör ett prov
+            </Button>
             {starredRows.length > 0 ? (
               <Button variant="secondary" fullWidth disabled={!store} onClick={() => setPractice(starredRows)} data-testid="start-practice-starred">
                 Öva det jag stjärnmärkt ({starredRows.length})
@@ -479,6 +483,22 @@ export function WordsScreen() {
       ) : null}
 
       {tab === "table" && store ? <WordTable cards={cards} language={language} onLanguage={chooseLanguage} onPractice={setPractice} /> : null}
+
+      {tab === "quiz" && store ? (
+        <QuizScreen
+          key={language}
+          language={language}
+          onLanguage={chooseLanguage}
+          sources={[
+            { id: "words", label: "Mina glosor", rows: wordRows },
+            { id: "stars", label: "Mina stjärnor", rows: starredRows },
+            { id: "phrases", label: "Fraser", rows: phraseRows(items.filter((item) => item.kind === "phrase"), language) },
+            { id: "basics", label: "Vanliga glosor", rows: phraseRows(items.filter((item) => item.kind === "word"), language) },
+          ]}
+          onPractice={setPractice}
+          onExit={() => setTab("start")}
+        />
+      ) : null}
 
       {tab === "phrases" && store ? (
         <PhrasesView
