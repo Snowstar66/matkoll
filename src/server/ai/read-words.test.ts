@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePhraseItems, parseWords, phraseKey, wordLanguages } from "./schemas";
-import { isValidReadWordsInput, isValidSuggestPhrasesInput, readWordsContent, suggestPhrasesText } from "./service";
+import { isValidReadWordsInput, isValidSuggestPhrasesInput, isValidTranslateWordsInput, matchTranslated, readWordsContent, suggestPhrasesText, translateWordsText } from "./service";
 
 const image = { data: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), mediaType: "image/jpeg" };
 
@@ -74,10 +74,11 @@ describe("parsePhraseItems (Språkträning)", () => {
     expect(parsed.dropped).toBe(3);
   });
 
-  it("keeps at most 12, and compares texts without case or the punctuation at the end", () => {
+  it("keeps at most 20, and compares texts without case or the punctuation at the end", () => {
     expect(phraseKey("  Hej då!  ")).toBe("hej då");
     const items = Array.from({ length: 20 }, (_, index) => phrase(`sak ${index}`, `a${index}`, `b${index}`, `c${index}`, `d${index}`));
-    expect(parsePhraseItems({ items }, [], "words").items).toHaveLength(12);
+    expect(parsePhraseItems({ items }, [], "words").items).toHaveLength(20);
+    expect(parsePhraseItems({ items }, [], "words", 5).items).toHaveLength(5);
   });
 });
 
@@ -96,5 +97,38 @@ describe("suggestPhrases input", () => {
     expect(text).toContain("vardagliga fraser");
     expect(text).toContain("Tema: Handla");
     expect(text).toContain("- Hej!\n- Tack");
+  });
+});
+
+describe("how many, and translateWords", () => {
+  it("takes a count of 1 to 20 and says it in the question", () => {
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: [], count: 20 })).toBe(true);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: [], count: 0 })).toBe(false);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: [], count: 21 })).toBe(false);
+    expect(isValidSuggestPhrasesInput({ kind: "words", topic: null, known: [], count: 2.5 })).toBe(false);
+    expect(suggestPhrasesText({ kind: "words", topic: null, known: [], count: 5 })).toContain("Antal: 5");
+    expect(suggestPhrasesText({ kind: "words", topic: null, known: [] })).toContain("Antal: 10");
+  });
+
+  it("takes one to forty one-line names", () => {
+    expect(isValidTranslateWordsInput({ names: ["bord", "stol"] })).toBe(true);
+    expect(isValidTranslateWordsInput({ names: [] })).toBe(false);
+    expect(isValidTranslateWordsInput({ names: ["a\nb"] })).toBe(false);
+    expect(isValidTranslateWordsInput({ names: Array.from({ length: 41 }, (_, index) => `sak ${index}`) })).toBe(false);
+    expect(translateWordsText({ names: ["bord", "stol"] })).toBe("Översätt de här namnen:\n- bord\n- stol");
+  });
+
+  it("gives back the names asked in the order asked, as they were asked, and nothing that was not asked or is incomplete", () => {
+    const answer = {
+      items: [
+        phrase("Stol", "chair", "la silla", "der Stuhl", "la chaise"),
+        phrase("bord", "table", "la mesa", "der Tisch", "la table"),
+        phrase("oombedd", "x", "x", "x", "x"),
+        phrase("lampa", "lamp", "", "die Lampe", "la lampe"),
+      ],
+    };
+    const items = matchTranslated(["bord", "stol", "lampa"], answer);
+    expect(items.map((item) => item.swedish)).toEqual(["bord", "stol"]);
+    expect(items[1]!.words.es).toBe("la silla");
   });
 });

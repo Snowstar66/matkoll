@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip, ChipRow } from "@/components/chip";
+import { StarIcon } from "@/components/icons";
 import { TrashButton } from "@/components/trash-button";
 import { type HideMode, isShown } from "../domain/cards";
 import { languageLabels, type WordLanguage } from "../domain/words";
@@ -10,7 +11,7 @@ import { SpeakButton } from "./speak-button";
 // word, or hide the word and guess it from the Swedish. A hidden side is opened one row at a time with a tap, or all at
 // once with "Visa alla".
 
-type Line = { key: string; word: string; swedish: string; language?: WordLanguage };
+type Line = { key: string; word: string; swedish: string; language?: WordLanguage; /** False keeps the bin off this line when `onRemove` is given. */ removable?: boolean };
 
 const hideLabels: { mode: HideMode; label: string }[] = [
   { mode: "none", label: "Visa allt" },
@@ -59,6 +60,8 @@ export function WordRows({
   opened,
   onOpen,
   onRemove,
+  starred,
+  onStar,
   showLanguage = false,
   speakLanguage,
   wrap = false,
@@ -69,6 +72,9 @@ export function WordRows({
   opened: ReadonlySet<string>;
   onOpen: (key: string) => void;
   onRemove?: (key: string) => void;
+  /** With `onStar`: a star on each line, filled for the keys in `starred` ("det här vill jag lära mig först"). */
+  starred?: ReadonlySet<string>;
+  onStar?: (key: string) => void;
   showLanguage?: boolean;
   /** Puts a "Lyssna" button on each line, reading the word in this language. */
   speakLanguage?: WordLanguage;
@@ -90,7 +96,19 @@ export function WordRows({
             </span>
           </span>
           {speakLanguage && line.word !== "–" ? <SpeakButton word={line.word} language={speakLanguage} /> : null}
-          {onRemove ? <TrashButton label={`Ta bort ${line.word}`} onPress={() => onRemove(line.key)} /> : null}
+          {onStar ? (
+            <button
+              type="button"
+              aria-pressed={starred?.has(line.key) === true}
+              aria-label={`Vill lära mig först: ${line.word}`}
+              data-testid="words-star"
+              onClick={() => onStar(line.key)}
+              className="flex size-tap shrink-0 items-center justify-center rounded-md focus-visible:-outline-offset-2 hover:bg-hairline active:bg-hairline"
+            >
+              <StarIcon size={22} className={starred?.has(line.key) ? undefined : "opacity-30 grayscale"} />
+            </button>
+          ) : null}
+          {onRemove && line.removable !== false ? <TrashButton label={`Ta bort ${line.word}`} onPress={() => onRemove(line.key)} /> : null}
         </li>
       ))}
     </ul>

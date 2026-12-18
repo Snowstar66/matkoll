@@ -1,22 +1,95 @@
-import type { WordLanguage } from "../domain/words";
+import { languageLabels, type WordLanguage } from "../domain/words";
 
 // A word read aloud with the phone's own voice (the Web Speech API): nothing is sent anywhere. Where the browser has no
-// speech, there is no button.
+// speech, there is no button. What goes wrong in practice, and is met here: the list of voices is empty until the browser
+// has loaded it (so it is asked for early and again when it changes), a voice for the language may not be installed
+// (said on the screen, instead of silence), `cancel()` straight before `speak()` makes Chrome say nothing (a short wait),
+// a speech left paused is resumed, and an utterance nobody holds on to can be dropped by Chrome (it is kept).
 
 const voiceTags: Record<WordLanguage, string> = { en: "en-GB", es: "es-ES", de: "de-DE", fr: "fr-FR" };
 
 export const speechAvailable = () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 
-/** Reads `text` aloud in `language`; whatever was being read is stopped first. */
+/** The voice for `language`: the one for the exact region if there is one, else any voice of the language. `null` when none is installed. */
+export function pickVoice(voices: readonly Pick<SpeechSynthesisVoice, "lang" | "name">[], language: WordLanguage): (typeof voices)[number] | null {
+  const norm = (tag: string) => tag.replace("_", "-").toLowerCase();
+  const exact = voices.find((voice) => norm(voice.lang) === norm(voiceTags[language]));
+  return exact ?? voices.find((voice) => norm(voice.lang).startsWith(`${language}-`) || norm(voice.lang) === language) ?? null;
+}
+
+// What the person is told when the reading did not start. Shared, so one note on the screen serves every button.
+let problem: string | null = null;
+const listeners = new Set<() => void>();
+function setProblem(next: string | null) {
+  if (problem === next) return;
+  problem = next;
+  for (const listener of listeners) listener();
+}
+export const subscribeSpeechProblem = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+export const speechProblem = () => problem;
+export const clearSpeechProblem = () => setProblem(null);
+
+let held: SpeechSynthesisUtterance | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Asks the browser for its voices now, so they are there when a word is tapped; and again when the list changes. */
+export function warmVoices(): () => void {
+  if (!speechAvailable()) return () => {};
+  const synth = window.speechSynthesis;
+  const ask = () => void synth.getVoices();
+  ask();
+  synth.addEventListener?.("voiceschanged", ask);
+  return () => synth.removeEventListener?.("voiceschanged", ask);
+}
+
+/** Reads `text` aloud in `language`; whatever was being read is stopped first. Says so (speechProblem) when it cannot. */
 export function speak(text: string, language: WordLanguage) {
   if (!speechAvailable()) return;
   try {
+    const synth = window.speechSynthesis;
+    const voices = synth.getVoices();
+    const voice = pickVoice(voices, language);
+    // An empty list is a browser that has not loaded its voices (it speaks anyway, with the language); a list with none for
+    // this language is a phone without that voice.
+    if (voices.length > 0 && !voice) {
+      setProblem(`Telefonen har ingen ${languageLabels[language].toLowerCase()} röst. Lägg till den i telefonens inställningar för talsyntes.`);
+      return;
+    }
+    setProblem(null);
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = voiceTags[language];
+    if (voice) utterance.voice = voice as SpeechSynthesisVoice;
     utterance.rate = 0.9;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    utterance.onerror = (event) => {
+      // Stopping one reading to start the next is no error.
+      if (event.error !== "canceled" && event.error !== "interrupted") setProblem("Det gick inte att läsa upp. Kontrollera ljudet och försök igen.");
+    };
+    held = utterance;
+    const start = () => {
+      if (synth.paused) synth.resume();
+      synth.speak(utterance);
+    };
+    clearTimeout(timer);
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      timer = setTimeout(start, 80);
+    } else {
+      start();
+    }
   } catch {
-    // A voice that cannot start is no loss: the word is on the screen.
+    setProblem("Det gick inte att läsa upp. Kontrollera ljudet och försök igen.");
   }
+}
+
+/** True while an utterance is held on to. */
+export const holding = () => held !== null;
+
+/** For tests: forget the shared state. */
+export function resetSpeech() {
+  clearTimeout(timer);
+  held = null;
+  problem = null;
 }

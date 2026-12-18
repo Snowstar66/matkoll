@@ -10,6 +10,6 @@ Regler:
 - Skriv fraserna så man kan säga dem som en vuxen turist: artigt, i du-form eller "Sie/usted/vous" där det passar.
 - Alla fem språken ska alltid fyllas i, och det ska betyda samma sak.
 - Skriv inga förklaringar, inga uttalsangivelser och inga exempelmeningar.
-- Högst 10 stycken. Finns inget nytt att ta med är listan tom.
+- Högst så många som det står under Antal. Finns inget nytt att ta med är listan tom.
 
 Svara endast med JSON enligt schemat.

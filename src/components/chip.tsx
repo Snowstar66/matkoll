@@ -31,6 +31,11 @@ export type ChipProps = Omit<ComponentProps<"button">, "children"> & {
   count?: number;
   /** Story 18.23: an action in chip form ("Ta", "Fyll på"): the quiet chip with its text in `--accent`. Never selected. */
   action?: boolean;
+  /**
+   * The chosen chip is shown by an accent ring on the quiet chip instead of a fill, so what is inside it (a flag) keeps its
+   * own colours and stays easy to see.
+   */
+  ring?: boolean;
 };
 
 /**
@@ -38,7 +43,7 @@ export type ChipProps = Omit<ComponentProps<"button">, "children"> & {
  * side air, a 44 px tap area. Quiet `--surface` with a hairline when not chosen, filled accent
  * with 600 text when chosen. Pass `role="radio"` + `aria-checked`, or `aria-pressed` for a toggle.
  */
-export function Chip({ selected, icon, children, dashed = false, action = false, count, className, type = "button", ...rest }: ChipProps) {
+export function Chip({ selected, icon, children, dashed = false, action = false, ring = false, count, className, type = "button", ...rest }: ChipProps) {
   return (
     <button
       type={type}
@@ -47,7 +52,9 @@ export function Chip({ selected, icon, children, dashed = false, action = false,
         "group relative flex h-8 shrink-0 items-center rounded-pill border px-3 text-control whitespace-nowrap outline-none",
         "before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60",
-        selected
+        selected && ring
+          ? "border-accent bg-surface font-semibold text-ink ring-2 ring-accent ring-inset"
+          : selected
           ? "border-accent bg-accent font-semibold text-on-accent"
           : cx("border-border bg-surface font-medium", dashed || action ? "text-accent" : "text-ink-2", dashed && "border-dashed"),
         className,

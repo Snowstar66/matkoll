@@ -12,7 +12,7 @@ export function LanguageChips({ language, onChange, label = "Språk" }: { langua
   return (
     <ChipRow role="radiogroup" aria-label={label} data-testid="words-languages">
       {wordLanguages.map((entry) => (
-        <Chip key={entry} role="radio" aria-checked={language === entry} aria-label={languageLabels[entry]} icon={languageFlags[entry]} selected={language === entry} onClick={() => onChange(entry)} data-testid={`words-language-${entry}`}>
+        <Chip key={entry} role="radio" aria-checked={language === entry} aria-label={languageLabels[entry]} icon={languageFlags[entry]} selected={language === entry} ring onClick={() => onChange(entry)} data-testid={`words-language-${entry}`}>
           {languageShort[entry]}
         </Chip>
       ))}

@@ -65,6 +65,7 @@ export { nowIdeaKinds } from "./schemas";
 export type { AiListItem, AiIngredientHint, AiPantryItem, AiRecipe, AiRecipeIngredient, AiThing, ItemPoint, PhotoItem, ThingCategory, ThingConfidence, ThingIntent, ThingToRefill, ThingToRemember } from "./schemas";
 export { maxListItems, maxThings, thingCategories, thingConfidences } from "./schemas";
 export type { PhraseItem, PhraseKind, WordItem, WordLanguage } from "./schemas";
+export { maxPhraseItems, maxTranslateNames } from "./schemas";
 export { maxWords, phraseKinds, wordLanguageNames, wordLanguages } from "./schemas";
 export { minLoopRepeats } from "./schemas";
 export type { AiCapRefusal, AiUsage, AiUsageHold, AiUsageReserver, AiUsageSink } from "./usage";
@@ -131,6 +132,7 @@ function withGate(service: AiService, gate: AiGate): AiService {
     readWords: gated(service.readWords),
     summarizeCard: gated(service.summarizeCard),
     suggestPhrases: gated(service.suggestPhrases),
+    translateWords: gated(service.translateWords),
     warmUp: service.warmUp,
     warmUpKey: service.warmUpKey,
   };
@@ -171,6 +173,7 @@ function withSink(service: AiService, sink: AiUsageSink | undefined, reserve: Ai
     readWords: (input, signal, options) => metered(() => service.readWords(input, signal, options)),
     summarizeCard: (input, signal, options) => metered(() => service.summarizeCard(input, signal, options)),
     suggestPhrases: (input, signal, options) => metered(() => service.suggestPhrases(input, signal, options)),
+    translateWords: (input, signal, options) => metered(() => service.translateWords(input, signal, options)),
     warmUp: (kind, signal, options) => service.warmUp(kind, signal, options),
     warmUpKey: (kind) => service.warmUpKey(kind),
   };

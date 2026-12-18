@@ -591,6 +591,7 @@ function countingCalls(service: AiService): AiService {
     readWords: counted(service.readWords),
     summarizeCard: counted(service.summarizeCard),
     suggestPhrases: counted(service.suggestPhrases),
+    translateWords: counted(service.translateWords),
   };
 }
 
@@ -808,7 +809,12 @@ function createMockService(dir: string, { delayMs = 0 }: MockOptions): AiService
       if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");
       const known = new Set(input.known.map(phraseKey));
       const pool = input.kind === "words" ? mockNewWords : mockNewPhrases;
-      return ok({ items: structuredClone(pool.filter((item) => !known.has(phraseKey(item.swedish)))) });
+      return ok({ items: structuredClone(pool.filter((item) => !known.has(phraseKey(item.swedish)))).slice(0, input.count ?? 10) });
+    },
+    async translateWords(input, signal) {
+      if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");
+      // Every name gets a made-up but recognisable text in each language, so the card that comes of it can be tried.
+      return ok({ items: input.names.map((name) => ({ swedish: name, words: { en: `${name} (en)`, es: `${name} (es)`, de: `${name} (de)`, fr: `${name} (fr)` } })) });
     },
     async summarizeCard(input, signal) {
       if (!(await wait(clampedDelay(Math.min(delayMs, 1_000)), signal))) return fail("ai_unavailable");

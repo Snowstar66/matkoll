@@ -1505,7 +1505,10 @@ export const phraseKinds = ["words", "phrases"] as const;
 export type PhraseKind = (typeof phraseKinds)[number];
 
 /** At most this many new items come back per call; a word is cut to maxWordChars, a phrase to maxPhraseChars. */
-export const maxPhraseItems = 12;
+export const maxPhraseItems = 20;
+/** The default number asked for, and at most this many names are translated in one call (translateWords). */
+export const defaultPhraseCount = 10;
+export const maxTranslateNames = 40;
 export const maxPhraseChars = 140;
 
 /** What the model answers to suggestPhrases: each new word or phrase in Swedish and in all four languages. */
@@ -1535,7 +1538,7 @@ export function phraseKey(text: string): string {
  * The answer with every text cleaned to one line and cut; an item missing a language, one already known (`known`, by
  * phraseKey) and a repeat are left out; at most maxPhraseItems. Counts only, never the texts.
  */
-export function parsePhraseItems(answer: z.output<typeof suggestPhrasesAnswer>, known: readonly string[], kind: PhraseKind): { items: PhraseItem[]; dropped: number } {
+export function parsePhraseItems(answer: z.output<typeof suggestPhrasesAnswer>, known: readonly string[], kind: PhraseKind, max: number = maxPhraseItems): { items: PhraseItem[]; dropped: number } {
   const seen = new Set(known.map(phraseKey));
   const limit = kind === "words" ? maxWordChars : maxPhraseChars;
   const items: PhraseItem[] = [];
@@ -1545,7 +1548,7 @@ export function parsePhraseItems(answer: z.output<typeof suggestPhrasesAnswer>, 
     const swedish = clean(entry.svenska);
     const named: Record<WordLanguage, string> = { en: clean(entry.engelska), es: clean(entry.spanska), de: clean(entry.tyska), fr: clean(entry.franska) };
     const key = phraseKey(swedish);
-    if (swedish === "" || wordLanguages.some((language) => named[language] === "") || seen.has(key) || items.length >= maxPhraseItems) {
+    if (swedish === "" || wordLanguages.some((language) => named[language] === "") || seen.has(key) || items.length >= max) {
       dropped += 1;
       continue;
     }
