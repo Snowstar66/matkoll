@@ -54,10 +54,7 @@ describe("Textstorlek and Fetare text", () => {
       'html[data-text="xl"]',
       "html[data-bold]",
       // Färgglada ikoner: the colour of the menu icons, behind html[data-icons].
-      'html[data-icons="color"] [data-icon-tone="mint"]',
-      'html[data-icons="color"] [data-icon-tone="sky"]',
-      'html[data-icons="color"] [data-icon-tone="sand"]',
-      'html[data-icons="color"] [data-icon-tone="warm"]',
+      'html[data-icons="color"] [data-icon-plain]',
     ]);
   });
 });

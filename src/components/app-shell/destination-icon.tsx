@@ -7,12 +7,19 @@ import type { Destination } from "./destinations";
  * keeps its line icon with a soft fill when current.
  */
 export function DestinationIcon({ destination, current, size }: { destination: Destination; current: boolean; size: number }) {
-  const { Icon, FilledIcon, tone } = destination;
-  if (current && FilledIcon) return <FilledIcon size={size} className="text-accent" />;
-  // The colour comes from html[data-icons="color"] (globals.css) and only for the icons that are not the current one. A div, not a span: the label stays the first span of the link.
+  const { Icon, FilledIcon, ColorIcon } = destination;
+  const plain = current && FilledIcon ? <FilledIcon size={size} className="text-accent" /> : <Icon size={size} tinted={current} />;
+  if (!ColorIcon) return plain;
+  // Both are in the page and html[data-icons="color"] (globals.css, set before first paint) shows one of them. Divs, not spans:
+  // the label stays the first span of the link.
   return (
-    <div className="flex" data-icon-tone={current ? undefined : tone}>
-      <Icon size={size} tinted={current} />
-    </div>
+    <>
+      <div className="flex" data-icon-plain>
+        {plain}
+      </div>
+      <div className="flex" data-icon-color>
+        <ColorIcon size={size} />
+      </div>
+    </>
   );
 }
