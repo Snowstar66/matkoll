@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { WordRow } from "../domain/cards";
 import { QuizScreen } from "./quiz-screen";
 
+// The signed-in account is read with use() in the app; here it is given at once.
+const account = vi.hoisted(() => ({ name: "Pontus" as string | null }));
+vi.mock("@/components/app-shell/account", () => ({ useAccount: () => (account.name ? { name: account.name, email: "p@example.se", initial: "P" } : null) }));
+
 const row = (swedish: string, word: string): WordRow => ({ key: `es:${swedish}`, cardId: "c", cardTitle: "Köket", language: "es", word, swedish, box: null, hasPhoto: false });
 const rows = [row("vatten", "el agua"), row("bord", "la mesa"), row("stol", "la silla"), row("fönster", "la ventana")];
 const sources = [
@@ -82,5 +86,12 @@ describe("Prov", () => {
     await u.click(screen.getByTestId("quiz-practice-missed"));
     expect(onPractice).toHaveBeenCalledTimes(1);
     expect(onPractice.mock.calls[0]![0]).toHaveLength(4);
+  });
+
+  it("has the name of whoever is signed in on the line for the name", async () => {
+    const u = userEvent.setup();
+    show();
+    await u.click(screen.getByTestId("quiz-start"));
+    expect(screen.getByTestId("quiz-name")).toHaveTextContent("Pontus");
   });
 });

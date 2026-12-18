@@ -114,9 +114,10 @@ describe("Glosor", () => {
     expect((screen.getAllByLabelText("Rubrik på kortet") as HTMLInputElement[]).map((input) => input.value)).toEqual([expect.stringMatching(/^Glosor /), expect.stringMatching(/\(2\)$/)]);
 
     await u.click(screen.getByTestId("words-save-all"));
-    await waitFor(() => expect(screen.getByTestId("words-tab-cards")).toHaveTextContent("2"));
-    expect(screen.getAllByTestId("words-saved-note")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByTestId("words-saved-note")).toHaveLength(2));
     expect(screen.queryByTestId("words-save-all")).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("words-back-start"));
+    expect(screen.getByTestId("words-tab-cards")).toHaveTextContent("2");
   });
 
   it("shows the Swedish word when a label is tapped", async () => {
@@ -152,6 +153,7 @@ describe("the cards", () => {
     await u.type(title, "Vårt kök");
     await u.click(screen.getByTestId("words-save-card"));
     expect(await screen.findByTestId("words-saved-note")).toBeInTheDocument();
+    await u.click(screen.getByTestId("words-back-start"));
     expect(screen.getByTestId("words-tab-cards")).toHaveTextContent("1");
 
     await u.click(screen.getByTestId("words-tab-cards"));
@@ -160,6 +162,8 @@ describe("the cards", () => {
     expect(row).toHaveTextContent("3 ord");
     first.unmount();
 
+    // A new visit starts on Start.
+    window.history.replaceState(null, "", "/sprak");
     render(<WordsScreen />);
     await u.click(await screen.findByTestId("words-tab-cards"));
     expect(await screen.findByText("Vårt kök")).toBeInTheDocument();
@@ -494,6 +498,7 @@ describe("Fraser", () => {
     expect(within(view).getByText("¿Dónde puedo alquilar una bicicleta?")).toBeInTheDocument();
 
     first.unmount();
+    window.history.replaceState(null, "", "/sprak");
     render(<WordsScreen />);
     await u.click(await screen.findByTestId("words-tab-phrases"));
     await u.click(await screen.findByRole("radio", { name: "Hitta och resa" }));
@@ -518,7 +523,8 @@ describe("Start", () => {
     render(<WordsScreen />);
     const start = await screen.findByTestId("words-start");
     expect(within(start).getByTestId("start-practice-words")).toBeDisabled();
-    expect(within(start).getByText(/Du har inga glosor än/)).toBeInTheDocument();
+    expect(within(start).getByTestId("start-practice-words")).toHaveTextContent("Inga än");
+    expect(within(start).getByTestId("words-stats")).toHaveTextContent("Glosor");
     expect(within(start).getByText(/Använd i Språkträning/)).toBeInTheDocument();
     await u.click(within(start).getByTestId("start-add-more"));
     expect(await screen.findByTestId("words-phrases")).toBeInTheDocument();
@@ -530,7 +536,8 @@ describe("Start", () => {
     render(<WordsScreen />);
     const button = await screen.findByTestId("start-practice-words");
     await waitFor(() => expect(button).toBeEnabled());
-    expect(button).toHaveTextContent("Öva mina glosor (2)");
+    expect(button).toHaveTextContent("Öva glosor");
+    expect(button).toHaveTextContent("2 ord");
     await u.click(button);
     expect(await screen.findByTestId("words-practice")).toBeInTheDocument();
   });
@@ -570,6 +577,7 @@ describe("Fraser: how many, stars, and clearing", () => {
     expect(within(view).getByRole("button", { name: "Vill lära mig först: Muchas gracias" })).toHaveAttribute("aria-pressed", "true");
 
     first.unmount();
+    window.history.replaceState(null, "", "/sprak");
     render(<WordsScreen />);
     await u.click(await screen.findByTestId("words-tab-phrases"));
     view = await screen.findByTestId("words-phrases");
@@ -618,6 +626,24 @@ describe("Tillbaka", () => {
     expect(await screen.findByTestId("words-tabs")).toBeInTheDocument();
     window.history.back();
     await waitFor(() => expect(window.location.search).toBe(""));
+    expect(await screen.findByTestId("words-start")).toBeInTheDocument();
+  });
+});
+
+describe("Start as a dashboard", () => {
+  it("shows what there is as figures and the ways on as tiles, and the other pages have a bar back to Start instead of tabs", async () => {
+    const u = userEvent.setup();
+    await keep("a", "Köket", "2026-12-17T10:00:00.000Z");
+    render(<WordsScreen />);
+    const start = await screen.findByTestId("words-start");
+    await waitFor(() => expect(within(start).getByTestId("words-stats")).toHaveTextContent("2Glosor"));
+    expect(within(start).getByTestId("words-stats")).toHaveTextContent("1Kort");
+    expect(within(start).getByTestId("start-quiz")).toBeEnabled();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    await u.click(within(start).getByTestId("start-quiz"));
+    expect(await screen.findByTestId("quiz-setup")).toBeInTheDocument();
+    expect(screen.getByTestId("words-tabs")).toHaveTextContent("Prov");
+    await u.click(screen.getByTestId("words-back-start"));
     expect(await screen.findByTestId("words-start")).toBeInTheDocument();
   });
 });

@@ -123,7 +123,7 @@ export function CardView({
             onOpen={(key) => setOpened((current) => new Set([...current, key]))}
             onRemove={(key) => void change(withoutWord(card, key))}
           />
-          <Button fullWidth onClick={() => onPractice(allRows([card], language))} data-testid="words-practice-card">
+          <Button variant="compact-primary" fullWidth onClick={() => onPractice(allRows([card], language))} data-testid="words-practice-card">
             Öva det här kortet
           </Button>
         </>

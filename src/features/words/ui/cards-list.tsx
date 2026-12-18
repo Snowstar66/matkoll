@@ -121,10 +121,10 @@ export function CardsList({
       </ul>
       {choosing ? (
         <div className="flex flex-col gap-1">
-          <Button fullWidth disabled={rows.length === 0} onClick={() => onPractice(rows)} data-testid="words-practice-chosen">
+          <Button variant="compact-primary" fullWidth disabled={rows.length === 0} onClick={() => onPractice(rows)} data-testid="words-practice-chosen">
             {picked.length === 0 ? "Välj kort att öva på" : `Öva valda (${picked.length} kort, ${rows.length} ord)`}
           </Button>
-          <Button variant="text" fullWidth onClick={stop} data-testid="words-choose-done">
+          <Button variant="compact" fullWidth onClick={stop} data-testid="words-choose-done">
             Klar med att välja
           </Button>
         </div>
