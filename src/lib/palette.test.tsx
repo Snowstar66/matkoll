@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyPalette, clampHue, paletteBootScript, readPalette, resetPalette, savePalette } from "./palette";
+import { applyPalette, clampHue, clampTo, paletteBootScript, readPalette, readTuning, resetPalette, savePalette, saveTuning, softRange, strengthRange } from "./palette";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -111,5 +111,44 @@ describe("paletteBootScript", () => {
       throw new Error("blocked");
     });
     expect(run).not.toThrow();
+  });
+});
+
+describe("Färgstyrka and Färg i ytorna (the tuning of Egen)", () => {
+  it("is the usual strength and softness when nothing is stored, and ignores bad values", () => {
+    localStorage.clear();
+    expect(readTuning()).toEqual({ strength: 100, soft: 100 });
+    localStorage.setItem("livskoll-strength", "abc");
+    localStorage.setItem("livskoll-soft", "9999");
+    expect(readTuning()).toEqual({ strength: 100, soft: softRange.max });
+    expect(clampTo("5", strengthRange, 100)).toBe(strengthRange.min);
+    expect(clampTo(null, strengthRange, 100)).toBe(100);
+  });
+
+  it("saves the tuning, sets --chroma and --soft as factors, and a reset forgets it", () => {
+    saveTuning({ strength: 60, soft: 200 });
+    expect(localStorage.getItem("livskoll-strength")).toBe("60");
+    expect(document.documentElement.style.getPropertyValue("--chroma")).toBe("0.6");
+    expect(document.documentElement.style.getPropertyValue("--soft")).toBe("2");
+    expect(readTuning()).toEqual({ strength: 60, soft: 200 });
+    resetPalette();
+    expect(localStorage.getItem("livskoll-strength")).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--chroma")).toBe("");
+  });
+
+  it("is put on <html> by the boot script for Egen", () => {
+    localStorage.setItem("livskoll-palette", "custom");
+    localStorage.setItem("livskoll-hue", "300");
+    localStorage.setItem("livskoll-strength", "70");
+    localStorage.setItem("livskoll-soft", "150");
+    // eslint-disable-next-line no-new-func -- the boot script is plain text for <head>; run it as the browser would
+    new Function(paletteBootScript())();
+    expect(document.documentElement.style.getPropertyValue("--chroma")).toBe("0.7");
+    expect(document.documentElement.style.getPropertyValue("--soft")).toBe("1.5");
+    document.documentElement.style.removeProperty("--chroma");
+    document.documentElement.style.removeProperty("--soft");
+    document.documentElement.style.removeProperty("--hue");
+    document.documentElement.removeAttribute("data-palette");
+    localStorage.clear();
   });
 });

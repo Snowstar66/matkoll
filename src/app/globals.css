@@ -885,14 +885,16 @@
   --seg-track: #F4ECEE;
 }
 
+/* Egen: --hue is Ton, --chroma Färgstyrka and --soft Färg i ytorna (factors, 1 = the usual; Utseende). The lightness is fixed,
+   so the contrast against the text holds whatever they are set to. */
 [data-palette="custom"] {
-  --accent: oklch(0.52 0.08 var(--hue, 150));
+  --accent: oklch(0.52 calc(0.08 * var(--chroma, 1)) var(--hue, 150));
   --on-accent: #FFFFFF;
-  --mint: oklch(0.94 0.024 var(--hue, 150));
-  --mint-ink: oklch(0.42 0.07 var(--hue, 150));
-  --illus-bg: oklch(0.962 0.012 var(--hue, 150));
-  --fill: oklch(0.943 0.006 var(--hue, 150));
-  --seg-track: oklch(0.94 0.006 var(--hue, 150));
+  --mint: oklch(0.94 calc(0.024 * var(--soft, 1)) var(--hue, 150));
+  --mint-ink: oklch(0.42 calc(0.07 * var(--chroma, 1)) var(--hue, 150));
+  --illus-bg: oklch(0.962 calc(0.012 * var(--soft, 1)) var(--hue, 150));
+  --fill: oklch(0.943 calc(0.006 * var(--soft, 1)) var(--hue, 150));
+  --seg-track: oklch(0.94 calc(0.006 * var(--soft, 1)) var(--hue, 150));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -957,13 +959,13 @@
   }
 
   [data-palette="custom"] {
-    --accent: oklch(0.72 0.085 var(--hue, 150));
+    --accent: oklch(0.72 calc(0.085 * var(--chroma, 1)) var(--hue, 150));
     --on-accent: oklch(0.2 0.02 var(--hue, 150));
-    --mint: oklch(0.32 0.045 var(--hue, 150));
-    --mint-ink: oklch(0.85 0.065 var(--hue, 150));
-    --illus-bg: oklch(0.235 0.02 var(--hue, 150));
-    --fill: oklch(0.275 0.01 var(--hue, 150));
-    --seg-track: oklch(0.233 0.01 var(--hue, 150));
+    --mint: oklch(0.32 calc(0.045 * var(--soft, 1)) var(--hue, 150));
+    --mint-ink: oklch(0.85 calc(0.065 * var(--chroma, 1)) var(--hue, 150));
+    --illus-bg: oklch(0.235 calc(0.02 * var(--soft, 1)) var(--hue, 150));
+    --fill: oklch(0.275 calc(0.01 * var(--soft, 1)) var(--hue, 150));
+    --seg-track: oklch(0.233 calc(0.01 * var(--soft, 1)) var(--hue, 150));
   }
 }
 
@@ -974,6 +976,29 @@
   height: 12px;
   border-radius: 999px;
   background: linear-gradient(to right, oklch(0.72 0.09 0), oklch(0.72 0.09 60), oklch(0.72 0.09 120), oklch(0.72 0.09 180), oklch(0.72 0.09 240), oklch(0.72 0.09 300), oklch(0.72 0.09 360));
+}
+/* The tuning sliders of Egen: a quiet track, the same round thumb. */
+.tune-slider {
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+.tune-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 3px solid var(--accent);
+}
+.tune-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 3px solid var(--accent);
 }
 .hue-slider::-webkit-slider-thumb {
   appearance: none;

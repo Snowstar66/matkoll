@@ -57,12 +57,16 @@ function contrast(a: number[], b: number[]): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A token's value as sRGB: a hex colour, or `oklch(L C var(--hue, 150))` at the given hue. */
-function rgbOf(value: string, hue: number): number[] {
+/**
+ * A token's value as sRGB: a hex colour, or `oklch(L C var(--hue, 150))` at the given hue, where C may be a plain number or
+ * `calc(N * var(--chroma, 1))` / `calc(N * var(--soft, 1))` (Färgstyrka and Färg i ytorna), taken at `tuning` (factors; 1 = the usual).
+ */
+function rgbOf(value: string, hue: number, tuning = { chroma: 1, soft: 1 }): number[] {
   if (value.startsWith("#")) return hexToRgb(value);
-  const match = /^oklch\(([\d.]+) ([\d.]+) var\(--hue, 150\)\)$/.exec(value);
+  const match = /^oklch\(([\d.]+) (?:([\d.]+)|calc\(([\d.]+) \* var\(--(chroma|soft), 1\)\)) var\(--hue, 150\)\)$/.exec(value);
   if (!match) throw new Error(`Unexpected colour: ${value}`);
-  return oklchToRgb(Number(match[1]), Number(match[2]), hue);
+  const chroma = match[2] !== undefined ? Number(match[2]) : Number(match[3]) * tuning[match[4] as "chroma" | "soft"];
+  return oklchToRgb(Number(match[1]), chroma, hue);
 }
 
 type Mode = { name: string; base: Record<string, string>; blocks: string };
@@ -80,11 +84,11 @@ const pairs: [string, string][] = [
   ["mint-ink", "mint"],
 ];
 
-function check(mode: Mode, id: string, hue: number) {
+function check(mode: Mode, id: string, hue: number, tuning?: { chroma: number; soft: number }) {
   const block = declarations(mode.blocks, id);
-  const value = (name: string) => (name in block ? rgbOf(block[name], hue) : hexToRgb(mode.base[name]));
+  const value = (name: string) => (name in block ? rgbOf(block[name], hue, tuning) : hexToRgb(mode.base[name]));
   for (const [text, background] of pairs) {
-    expect(contrast(value(text), value(background)), `${id} ${mode.name} ${text} on ${background} at hue ${hue}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(value(text), value(background)), `${id} ${mode.name} ${text} on ${background} at hue ${hue}${tuning ? ` and tuning ${tuning.chroma}/${tuning.soft}` : ""}`).toBeGreaterThanOrEqual(4.5);
   }
 }
 
@@ -109,6 +113,16 @@ describe("colour themes", () => {
   it("Egen keeps the text pairs at 4.5:1 at every hue, 0 to 360 in steps of 15, in light and dark", () => {
     for (let hue = 0; hue <= 360; hue += 15) {
       for (const mode of modes) check(mode, "custom", hue);
+    }
+  });
+
+  it("Egen keeps the text pairs at 4.5:1 at the ends of Färgstyrka (40 to 150 %) and Färg i ytorna (0 to 300 %)", () => {
+    for (let hue = 0; hue <= 360; hue += 30) {
+      for (const chroma of [0.4, 1, 1.5]) {
+        for (const soft of [0, 1, 3]) {
+          for (const mode of modes) check(mode, "custom", hue, { chroma, soft });
+        }
+      }
     }
   });
 
