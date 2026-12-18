@@ -56,6 +56,51 @@ function setStatus(next: string | null) {
   for (const listener of listeners) listener();
 }
 
+/**
+ * A silent sound kept playing while a word is read. On an iPhone the voice follows the ringer switch (silent: nothing is
+ * heard, with no error), but a page that is playing sound is on the media channel, which does not: so a silent clip is
+ * started by the tap, loops while the voice speaks, and is stopped after. Made once from a few bytes, nothing is fetched.
+ */
+let keepAlive: HTMLAudioElement | null = null;
+function silentWav(): string {
+  const samples = 800;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, value: string) => [...value].forEach((char, index) => bytes.set([char.charCodeAt(0)], at + index));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, samples, true);
+  // 8-bit samples are unsigned: 128 is silence.
+  bytes.fill(128, 44);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+function startKeepAlive() {
+  try {
+    keepAlive ??= Object.assign(new Audio(silentWav()), { loop: true, volume: 0.01 });
+    void keepAlive.play().catch(() => undefined);
+  } catch {
+    // No audio element: the voice is tried on its own.
+  }
+}
+function stopKeepAlive() {
+  try {
+    keepAlive?.pause();
+  } catch {
+    // Nothing to stop.
+  }
+}
+
 /** How long a reading may take to start before it is called silent. */
 export const startWaitMs = 2000;
 let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +135,7 @@ export function speak(text: string, language: WordLanguage, withVoice = !isIos()
       setStatus(`Uppläsningen startade (${voiceTags[language]}${voice && withVoice ? `, röst ${voice.name}` : ", telefonens egen röst"}).`);
     };
     utterance.onend = () => {
+      stopKeepAlive();
       const took = Date.now() - tapped;
       setStatus(`Uppläsningen tog ${(took / 1000).toFixed(1).replace(".", ",")} s.${isIos() ? " Hörs inget: ringsignalsknappen på sidan av telefonen får inte stå på ljudlöst (uppläsningen följer den), och volymen ska vara uppe." : " Hörs inget: kontrollera att mediavolymen är uppe."}`);
     };
@@ -102,9 +148,11 @@ export function speak(text: string, language: WordLanguage, withVoice = !isIos()
     utterance.onerror = (event) => {
       clearTimeout(watchdog);
       // Stopping one reading to start the next is no error.
+      if (event.error !== "canceled" && event.error !== "interrupted") stopKeepAlive();
       if (event.error !== "canceled" && event.error !== "interrupted") setProblem("Det gick inte att läsa upp. Kontrollera ljudet och försök igen.");
     };
     held = utterance;
+    if (isIos()) startKeepAlive();
     const start = () => {
       if (synth.paused) synth.resume();
       synth.speak(utterance);
