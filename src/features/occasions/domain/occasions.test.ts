@@ -88,7 +88,7 @@ describe("the occasion", () => {
 
   it("adds the shopping list up for the guests: the same ingredient in the same unit together, vague once, written lines kept", () => {
     const occasion = withDish(withDish(base(), sill, "kallt"), skinka, "varmt");
-    const { lines, missing } = shoppingList(occasion, new Map([sill, skinka].map((entry) => [entry.id, entry])), names);
+    const { lines, missing } = shoppingList(occasion, new Map([sill, skinka].map((entry) => [entry.id, entry])), names, { "i-sill": "Kött och fisk", "i-skinka": "Chark", "i-salt": "Skafferi" });
     expect(missing).toEqual([]);
     // Sillsallad: 4 portions of a recipe for 4 is x1 (400 g); Julskinka: 5 portions of 10 is x0,5 (50 g sill, 1,5 kg skinka).
     const byLabel = Object.fromEntries(lines.map((line) => [line.label, line]));
@@ -97,6 +97,7 @@ describe("the occasion", () => {
     expect(byLabel["Salt"]!.amount).toBeNull();
     expect(lines.filter((line) => line.label === "Salt")).toHaveLength(1);
     expect(lines.some((line) => line.label === "en nypa dill")).toBe(true);
+    expect([byLabel["Sill"]!.category, byLabel["Skinka"]!.category, byLabel["Salt"]!.category]).toEqual(["Kött, fisk & chark", "Kött, fisk & chark", "Såser & smaksättare"]);
   });
 
   it("puts ticked lines last and names a recipe that is gone", () => {
@@ -155,5 +156,49 @@ describe("copyOccasion", () => {
     expect(copyOccasion(newOccasion({ type: "midsommar", date: null, guests: 4 }), "2026-12-26").date).toBe("2027-06-25");
     expect(copyOccasion(newOccasion({ type: "jul", date: "2020-12-24", guests: 4 }), "2026-12-26").date).toBe("2027-12-24");
     expect(copyOccasion(newOccasion({ type: "egen", date: null, guests: 4 }), "2026-12-26").date).toBeNull();
+  });
+});
+
+describe("own items and taken off lines", () => {
+  const withDishes = () => withDish(withDish(newOccasion({ type: "jul", date: "2026-12-24", guests: 10 }), sill, "kallt"), skinka, "varmt");
+  const recipesMap = new Map([sill, skinka].map((entry) => [entry.id, entry]));
+
+  it("adds an own item as one short line, which is on the list and can be ticked and taken away", async () => {
+    const { ownItems, withOwnItem, withoutLine } = await import("./occasions");
+    let occasion = withOwnItem(withDishes(), "  glögg   och pepparkakor ");
+    expect(ownItems(occasion).map((item) => item.label)).toEqual(["glögg och pepparkakor"]);
+    expect(withOwnItem(occasion, "   ")).toBe(occasion);
+    const line = shoppingList(occasion, recipesMap, names).lines.find((entry) => entry.own)!;
+    expect(line).toMatchObject({ label: "glögg och pepparkakor", checked: false });
+    occasion = toggleChecked(occasion, line.key);
+    expect(shoppingList(occasion, recipesMap, names).lines.find((entry) => entry.own)!.checked).toBe(true);
+    occasion = withoutLine(occasion, line.key);
+    expect(shoppingList(occasion, recipesMap, names).lines.some((entry) => entry.own)).toBe(false);
+    expect(occasion.checked).toEqual([]);
+  });
+
+  it("takes a line of a dish off the list, and brings it back, without touching the dishes", async () => {
+    const { removedKeys, restoreLines, withoutLine } = await import("./occasions");
+    let occasion = withDishes();
+    const before = shoppingList(occasion, recipesMap, names).lines;
+    const skinkaLine = before.find((entry) => entry.label === "Skinka")!;
+    occasion = withoutLine(toggleChecked(occasion, skinkaLine.key), skinkaLine.key);
+    expect(removedKeys(occasion).has(skinkaLine.key)).toBe(true);
+    expect(shoppingList(occasion, recipesMap, names).lines.some((entry) => entry.label === "Skinka")).toBe(false);
+    expect(occasion.dishes).toHaveLength(2);
+    expect(shoppingList(restoreLines(occasion), recipesMap, names).lines).toHaveLength(before.length);
+  });
+
+  it("takes everything ticked off the list at once, and ticks can be cleared without losing own items", async () => {
+    const { hasTicks, withOwnItem, withoutTicked, withoutTicks } = await import("./occasions");
+    let occasion = withOwnItem(withDishes(), "glögg");
+    const lines = shoppingList(occasion, recipesMap, names).lines;
+    occasion = toggleChecked(toggleChecked(occasion, lines[0]!.key), lines[1]!.key);
+    expect(hasTicks(occasion)).toBe(true);
+    const cleared = withoutTicks(occasion);
+    expect(hasTicks(cleared)).toBe(false);
+    expect(shoppingList(cleared, recipesMap, names).lines).toHaveLength(lines.length);
+    const done = withoutTicked(occasion, [lines[0]!.key, lines[1]!.key]);
+    expect(shoppingList(done, recipesMap, names).lines).toHaveLength(lines.length - 2);
   });
 });

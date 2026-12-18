@@ -217,7 +217,7 @@ export function QuizScreen({ sources, language, onLanguage, onPractice, onExit }
           <p className="text-meta text-ink-2">{levels[level].hint}</p>
         </section>
         <Button fullWidth onClick={start} data-testid="quiz-start">
-          Dela ut provet
+          Starta provet
         </Button>
         <Button variant="text" fullWidth onClick={onExit}>
           Tillbaka
