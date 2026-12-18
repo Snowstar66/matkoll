@@ -61,6 +61,8 @@
   --paper-edge: #E3DCC6;
   --paper-ink: #1F2933;
   --paper-red: #C62828;
+  --paper-pen: #1F4FA3;
+  --paper-rule: #D5E1F0;
   /* The soft round plate behind a line drawing (the welcome tour, the help hub). Decoration. */
   --illus-bg: #EEF4F0;
   /* The welcome tour's background: pure white in light mode (more keynote than the app's grey), the page in dark. */
@@ -256,6 +258,8 @@
     --paper-edge: #E3DCC6;
     --paper-ink: #1F2933;
     --paper-red: #C62828;
+    --paper-pen: #1F4FA3;
+    --paper-rule: #D5E1F0;
     --illus-bg: #16211B;
     --photo-stage: color-mix(in srgb, #1A201C 100%, transparent);
     --marker-edge: color-mix(in srgb, #0F1311 100%, transparent);
@@ -426,6 +430,8 @@
   --color-paper-edge: var(--paper-edge);
   --color-paper-ink: var(--paper-ink);
   --color-paper-red: var(--paper-red);
+  --color-paper-pen: var(--paper-pen);
+  --color-paper-rule: var(--paper-rule);
   --color-illus-bg: var(--illus-bg);
   --color-tour-bg: var(--tour-bg);
   --color-overlay: var(--overlay);
