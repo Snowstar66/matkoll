@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { StarIcon } from "@/components/icons";
@@ -30,24 +30,88 @@ type Source = { id: string; label: string; rows: WordRow[] };
 
 const ink = "text-paper-ink";
 const red = "text-paper-red";
-const paper = "rounded-lg border border-paper-edge bg-paper shadow-sm";
+const pen = "text-paper-pen";
+/** The ruled sheet: a blue line every 28 px. */
+const ruled = { backgroundImage: "repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--paper-rule) 27px, var(--paper-rule) 28px)", backgroundPositionY: "12px" };
 const hand = { fontFamily: '"Segoe Script", "Bradley Hand", "Marker Felt", "Comic Sans MS", cursive' };
+const typed = "font-mono";
 const letters = ["a", "b", "c", "d", "e"];
 
-/** A red tick, drawn by hand-ish strokes: "rätt". */
+/** A sheet of ruled paper with the red margin line, as in an old exercise book. */
+function Sheet({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <article className={`relative overflow-hidden rounded-sm border border-paper-edge bg-paper shadow-md ${ink}`} style={ruled} data-testid={testId}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-10 w-px bg-paper-red opacity-60" />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[2.65rem] w-px bg-paper-red opacity-60" />
+      <div className="relative flex flex-col gap-6 py-5 pr-4 pl-14">{children}</div>
+    </article>
+  );
+}
+
+/** The head of the paper: the subject and a ruled box with name, date, level and score. */
+function PaperHead({ language, level, count, score }: { language: WordLanguage; level: Level; count: number; score?: ReactNode }) {
+  const today = useMemo(() => new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", year: "numeric" }).format(new Date()), []);
+  const cell = "flex min-h-12 flex-col justify-end border border-paper-ink px-2 py-1";
+  const label = `${typed} text-badge tracking-wider uppercase`;
+  return (
+    <header className="flex flex-col gap-3 bg-paper pb-1">
+      <div>
+        <p className={`${typed} text-badge tracking-[0.25em] uppercase`}>Språkprov</p>
+        <h2 className={`${typed} text-[1.75rem] leading-8 font-bold uppercase`}>{languageLabels[language]}</h2>
+      </div>
+      <div className="grid grid-cols-2 bg-paper">
+        <div className={cell}>
+          <span className={label}>Namn</span>
+          <span className="h-5" />
+        </div>
+        <div className={`${cell} border-l-0`}>
+          <span className={label}>Datum</span>
+          <span className={`text-body ${pen}`} style={hand}>
+            {today}
+          </span>
+        </div>
+        <div className={`${cell} border-t-0`}>
+          <span className={label}>Nivå</span>
+          <span className={`text-body ${pen}`} style={hand}>
+            {levels[level].label}, {count} frågor
+          </span>
+        </div>
+        <div className={`${cell} border-t-0 border-l-0`}>
+          <span className={label}>Poäng</span>
+          {score ?? <span className={`${typed} text-body`}>___ / {count}</span>}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** A square box to tick, with the pen's cross when chosen. */
+function Box({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className="relative flex size-6 shrink-0 items-center justify-center border-2 border-paper-ink bg-paper">
+      {on ? (
+        <svg width="26" height="26" viewBox="0 0 24 24" className="absolute -top-0.5 -left-0.5">
+          <path d="M4 4l16 16M20 4L4 20" fill="none" stroke="var(--paper-pen)" strokeWidth="2.6" strokeLinecap="round" />
+        </svg>
+      ) : null}
+    </span>
+  );
+}
+
+/** A red tick in the margin: "rätt". */
 function Tick() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-      <path d="M3 13.5l5.5 5.5L21 5.5" fill="none" stroke="var(--paper-red)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d="M2.5 13.5l6 6L22 4" fill="none" stroke="var(--paper-red)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-/** A red cross: "fel". */
+/** A red cross in the margin: "fel". */
 function Cross() {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-      <path d="M5 5l14 14M19 5L5 19" fill="none" stroke="var(--paper-red)" strokeWidth="3" strokeLinecap="round" />
+    <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d="M4 4l16 16M20 4L4 20" fill="none" stroke="var(--paper-red)" strokeWidth="2.8" strokeLinecap="round" />
     </svg>
   );
 }
@@ -178,93 +242,79 @@ function Paper({
 }) {
   const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
   const left = answers.filter((answer) => answer === null).length;
-  const today = useMemo(() => new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", year: "numeric" }).format(new Date()), []);
+  const lang = languageLabels[language].toLowerCase();
   return (
     <div className="flex flex-col gap-4" data-testid="quiz-paper">
-      <article className={`${paper} flex flex-col gap-5 p-5 ${ink}`}>
-        <header className="flex flex-col gap-2 border-b-2 border-paper-ink pb-3">
-          <h2 className="font-serif text-[1.5rem] leading-7 font-bold tracking-wide uppercase">Prov i {languageLabels[language].toLowerCase()}</h2>
-          <p className="font-serif text-meta">
-            Nivå: {levels[level].label} · {questions.length} frågor · {today}
-          </p>
-          <p className="font-serif text-meta">Namn: ______________________________</p>
-          <p className="font-serif text-meta italic">Välj ett alternativ på varje fråga. Vid en samvetsfråga säger du ordet tyst, vänder på svaret och rättar dig själv. Ärligt!</p>
-        </header>
-        <ol className="flex flex-col gap-6">
+      <Sheet>
+        <h2 className="sr-only">Prov i {lang}</h2>
+        <PaperHead language={language} level={level} count={questions.length} />
+        <p className={`${typed} text-meta leading-[28px] italic`}>
+          Kryssa i rutan för rätt svar. Vid en samvetsfråga säger du ordet tyst, vänder på svaret och rättar dig själv. Ärligt!
+        </p>
+        <ol className="flex flex-col gap-7">
           {questions.map((question, index) => (
-            <li key={question.id} className="flex flex-col gap-2" data-testid="quiz-question">
-              <p className="font-serif text-row-title">
-                <span className="font-bold">{index + 1}. </span>
-                {question.kind === "self"
-                  ? question.direction === "toLanguage"
-                    ? "Säg på " + languageLabels[language].toLowerCase() + " (tyst): "
-                    : "Vad betyder det här? Säg svaret tyst: "
-                  : question.direction === "toLanguage"
-                    ? `Vad heter ”${question.prompt}” på ${languageLabels[language].toLowerCase()}?`
-                    : "Vad betyder "}
-                {question.kind === "self" || question.direction === "toSwedish" ? <strong>”{question.prompt}”</strong> : null}
-                {question.kind === "choice" && question.direction === "toSwedish" ? "?" : null}
-                {question.direction === "toSwedish" ? <SpeakButton word={question.prompt} language={language} className="inline-flex align-middle" /> : null}
-              </p>
+            <li key={question.id} className="flex flex-col" data-testid="quiz-question">
+              <div className={`${typed} flex items-baseline gap-2 text-body leading-[28px]`}>
+                <span className="font-bold">{index + 1}.</span>
+                <p className="min-w-0 flex-1">
+                  {question.kind === "self" ? (
+                    <span className="mr-2 inline-block -rotate-2 border-2 border-paper-ink px-1.5 text-badge leading-4 font-bold uppercase">Samvetet</span>
+                  ) : null}
+                  {question.kind === "self"
+                    ? question.direction === "toLanguage"
+                      ? `Säg på ${lang} (tyst): `
+                      : "Säg tyst vad det betyder: "
+                    : question.direction === "toLanguage"
+                      ? `Vad heter ”${question.prompt}” på ${lang}?`
+                      : "Vad betyder "}
+                  {question.kind === "self" || question.direction === "toSwedish" ? <strong>”{question.prompt}”</strong> : null}
+                  {question.kind === "choice" && question.direction === "toSwedish" ? "?" : null}
+                  {question.direction === "toSwedish" ? <SpeakButton word={question.prompt} language={language} className="inline-flex align-middle" /> : null}
+                </p>
+                <span className="shrink-0 text-meta">(1 p)</span>
+              </div>
               {question.kind === "choice" ? (
-                <div role="radiogroup" aria-label={`Fråga ${index + 1}`} className="flex flex-col gap-1.5">
+                <div role="radiogroup" aria-label={`Fråga ${index + 1}`} className="flex flex-col">
                   {question.options.map((option, at) => {
                     const on = answers[index] === at;
                     return (
-                      <button
-                        key={option}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => onAnswer(index, at)}
-                        data-testid="quiz-option"
-                        className={`flex min-h-tap items-center gap-3 rounded-md border px-3 py-2 text-left font-serif text-body ${on ? "border-paper-ink bg-paper-fill" : "border-paper-line bg-transparent"}`}
-                      >
-                        <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-paper-ink text-[0.75rem] font-bold ${on ? "bg-paper-ink text-paper" : ""}`}>
-                          {letters[at]}
+                      <button key={option} type="button" role="radio" aria-checked={on} onClick={() => onAnswer(index, at)} data-testid="quiz-option" className={`${typed} flex min-h-tap items-center gap-3 pl-6 text-left text-body`}>
+                        <Box on={on} />
+                        <span className="font-bold">{letters[at]})</span>
+                        <span className={`min-w-0 flex-1 break-words ${on ? pen : ""}`} style={on ? hand : undefined}>
+                          {option}
                         </span>
-                        <span className="min-w-0 flex-1 break-words">{option}</span>
                       </button>
                     );
                   })}
                 </div>
               ) : revealed.has(index) ? (
-                <div className="flex flex-col gap-2" data-testid="quiz-self">
-                  <p className="rounded-md bg-paper-fill px-3 py-2 font-serif text-body">
+                <div className="flex flex-col pl-6" data-testid="quiz-self">
+                  <p className={`${typed} text-body leading-[28px]`}>
                     Svar: <strong>{question.answer}</strong>
                   </p>
-                  <div role="radiogroup" aria-label={`Fråga ${index + 1}, hade du rätt?`} className="grid grid-cols-2 gap-2">
+                  <div role="radiogroup" aria-label={`Fråga ${index + 1}, hade du rätt?`} className="flex flex-col">
                     {[
                       { value: true, label: "Jag hade rätt" },
                       { value: false, label: "Jag hade fel" },
                     ].map((entry) => (
-                      <button
-                        key={entry.label}
-                        type="button"
-                        role="radio"
-                        aria-checked={answers[index] === entry.value}
-                        onClick={() => onAnswer(index, entry.value)}
-                        className={`min-h-tap rounded-md border px-3 py-2 font-serif text-body ${answers[index] === entry.value ? "border-paper-ink bg-paper-fill font-bold" : "border-paper-line"}`}
-                      >
-                        {entry.label}
+                      <button key={entry.label} type="button" role="radio" aria-checked={answers[index] === entry.value} onClick={() => onAnswer(index, entry.value)} className={`${typed} flex min-h-tap items-center gap-3 text-left text-body`}>
+                        <Box on={answers[index] === entry.value} />
+                        <span>{entry.label}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setRevealed((current) => new Set([...current, index]))}
-                  data-testid="quiz-reveal"
-                  className="min-h-tap self-start rounded-md border border-paper-ink px-4 py-2 font-serif text-body font-bold"
-                >
-                  Visa facit
+                <button type="button" onClick={() => setRevealed((current) => new Set([...current, index]))} data-testid="quiz-reveal" className={`${typed} min-h-tap self-start pl-6 text-left text-body font-bold underline decoration-2 underline-offset-4`}>
+                  Vänd på svaret
                 </button>
               )}
             </li>
           ))}
         </ol>
-      </article>
+        <p className={`${typed} border-t-2 border-paper-ink pt-2 text-meta`}>Slut på provet. Kontrollera att du svarat på alla frågor.</p>
+      </Sheet>
       <Button fullWidth onClick={onHandIn} data-testid="quiz-handin">
         {left > 0 ? `Lämna in provet (${left} obesvarade)` : "Lämna in provet"}
       </Button>
@@ -279,54 +329,68 @@ function Marking({ marked, language, level, onAgain, onPractice, onDone }: { mar
   const missed = marked.total - marked.score;
   return (
     <div className="flex flex-col gap-4" data-testid="quiz-marked">
-      <article className={`${paper} flex flex-col gap-5 p-5 ${ink}`}>
-        <header className="flex flex-col gap-3 border-b-2 border-paper-ink pb-4">
-          <h2 className="font-serif text-[1.5rem] leading-7 font-bold tracking-wide uppercase">Prov i {languageLabels[language].toLowerCase()}</h2>
-          <p className="font-serif text-meta">Nivå: {levels[level].label}</p>
-          <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${red}`} style={hand}>
-            <span className="text-[2.5rem] leading-none font-bold" data-testid="quiz-score">
+      <Sheet>
+        <PaperHead
+          language={language}
+          level={level}
+          count={marked.total}
+          score={
+            <span className={`text-body ${red}`} style={hand}>
+              {marked.score} / {marked.total}
+            </span>
+          }
+        />
+        <section className={`flex flex-wrap items-center gap-x-6 gap-y-3 ${red}`} style={hand}>
+          <span className="flex size-28 -rotate-6 flex-col items-center justify-center rounded-full border-[5px] border-paper-red" data-testid="quiz-score-circle">
+            <span className="text-[2.25rem] leading-none font-bold" data-testid="quiz-score">
               {marked.score}/{marked.total}
             </span>
-            <span className="text-[2rem] leading-none font-bold" data-testid="quiz-grade" aria-label={marked.gradeText}>
+          </span>
+          <span className="flex flex-col gap-1">
+            <span className="text-[2.25rem] leading-none font-bold underline decoration-4 underline-offset-4" data-testid="quiz-grade" aria-label={marked.gradeText}>
               {marked.grade}
             </span>
             <span className="flex gap-0.5" role="img" aria-label={`${marked.stars} av 3 stjärnor`} data-testid="quiz-stars">
               {[0, 1, 2].map((at) => (
                 <span key={at} className={at < marked.stars ? "" : "opacity-25 grayscale"}>
-                  <StarIcon size={34} />
+                  <StarIcon size={30} />
                 </span>
               ))}
             </span>
-          </div>
-          <p className={`text-[1.125rem] leading-6 ${red}`} style={hand} data-testid="quiz-comment">
-            {marked.gradeText}. {marked.comment}
-          </p>
-        </header>
-        <ol className="flex flex-col gap-4">
+          </span>
+        </section>
+        <p className={`text-[1.125rem] leading-7 ${red}`} style={hand} data-testid="quiz-comment">
+          {marked.gradeText}. {marked.comment}
+        </p>
+        <ol className="flex flex-col gap-5">
           {marked.results.map((result, index) => (
-            <li key={result.question.id} className="flex gap-3 border-b border-dashed border-paper-line pb-3 last:border-b-0" data-testid="quiz-result" data-right={result.right}>
-              <span className="mt-0.5">{result.right ? <Tick /> : <Cross />}</span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-serif">
-                <span className="text-body">
-                  <span className="font-bold">{index + 1}. </span>
-                  {result.question.prompt}
+            <li key={result.question.id} className="relative flex flex-col" data-testid="quiz-result" data-right={result.right}>
+              <span className="absolute top-0 -left-11">{result.right ? <Tick /> : <Cross />}</span>
+              <div className={`${typed} flex items-baseline gap-2 text-body leading-[28px]`}>
+                <span className="font-bold">{index + 1}.</span>
+                <span className="min-w-0 flex-1 break-words">{result.question.prompt}</span>
+                {result.question.direction === "toLanguage" ? <SpeakButton word={result.question.answer} language={language} /> : <SpeakButton word={result.question.prompt} language={language} />}
+              </div>
+              {result.question.kind === "choice" && typeof result.answer === "number" ? (
+                <span className={`pl-6 text-body ${pen} ${result.right ? "" : "line-through decoration-paper-red decoration-2"}`} style={hand}>
+                  Ditt svar: {result.question.options[result.answer]}
                 </span>
-                {result.question.kind === "choice" && typeof result.answer === "number" ? (
-                  <span className={`text-meta ${result.right ? "" : "line-through decoration-paper-red"}`}>Ditt svar: {result.question.options[result.answer]}</span>
-                ) : null}
-                {result.question.kind === "choice" && result.answer === null ? <span className="text-meta italic">Obesvarad</span> : null}
-                {result.question.kind === "self" ? <span className="text-meta">Samvetsfråga: du rättade dig själv {result.answer === true ? "rätt" : result.answer === false ? "fel" : "inte alls"}</span> : null}
-                {!result.right ? (
-                  <span className={`text-body font-bold ${red}`} style={hand}>
-                    Rätt svar: {result.question.answer}
-                  </span>
-                ) : null}
-              </span>
-              {result.question.direction === "toLanguage" ? <SpeakButton word={result.question.answer} language={language} /> : <SpeakButton word={result.question.prompt} language={language} />}
+              ) : null}
+              {result.question.kind === "choice" && result.answer === null ? <span className={`${typed} pl-6 text-meta italic`}>Obesvarad</span> : null}
+              {result.question.kind === "self" ? (
+                <span className={`${typed} pl-6 text-meta`}>
+                  Samvetsfråga: du rättade dig själv {result.answer === true ? "rätt" : result.answer === false ? "fel" : "inte alls"}
+                </span>
+              ) : null}
+              {!result.right ? (
+                <span className={`pl-6 text-body font-bold ${red}`} style={hand}>
+                  Rätt svar: {result.question.answer}
+                </span>
+              ) : null}
             </li>
           ))}
         </ol>
-      </article>
+      </Sheet>
       {missed > 0 ? (
         <Button fullWidth onClick={onPractice} data-testid="quiz-practice-missed">
           Öva på det som blev fel ({missed})

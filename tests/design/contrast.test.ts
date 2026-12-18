@@ -25,7 +25,7 @@ const colorNames = [
   // Värdetips: the gold star, its darker edge, and the pill (a pale gold with dark text).
   "star", "star-edge", "star-tint", "star-ink",
   // Prov i Språkträning: a school paper with a teacher's red pen, the same in both modes.
-  "paper", "paper-fill", "paper-line", "paper-edge", "paper-ink", "paper-red",
+  "paper", "paper-fill", "paper-line", "paper-edge", "paper-ink", "paper-red", "paper-pen", "paper-rule",
 ];
 
 /** [text, background, where it is used] */
@@ -54,6 +54,7 @@ const textPairs: [string, string, string][] = [
   ["star-ink", "star-tint", "the pill Kan ha värde (Värdetips)"],
   ["paper-ink", "paper", "the questions of a Prov"],
   ["paper-ink", "paper-fill", "a chosen alternative in a Prov"],
+  ["paper-pen", "paper", "the pupil's answers in pen in a Prov"],
   ["paper-red", "paper", "the teacher's ticks, score and corrections in a marked Prov"],
   // Pairs the shell and building blocks add on top of DESIGN.md's list:
   ["accent", "surface", "active tab label, heart, text button in a sheet"],
