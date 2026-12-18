@@ -7,7 +7,12 @@ import type { Destination } from "./destinations";
  * keeps its line icon with a soft fill when current.
  */
 export function DestinationIcon({ destination, current, size }: { destination: Destination; current: boolean; size: number }) {
-  const { Icon, FilledIcon } = destination;
+  const { Icon, FilledIcon, tone } = destination;
   if (current && FilledIcon) return <FilledIcon size={size} className="text-accent" />;
-  return <Icon size={size} tinted={current} />;
+  // The colour comes from html[data-icons="color"] (globals.css) and only for the icons that are not the current one.
+  return (
+    <span className="flex" data-icon-tone={current ? undefined : tone}>
+      <Icon size={size} tinted={current} />
+    </span>
+  );
 }

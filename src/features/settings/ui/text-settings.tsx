@@ -13,7 +13,7 @@ let cached: TextChoice | null = null;
 
 function read(): TextChoice {
   const next = readTextChoice();
-  if (cached && cached.size === next.size && cached.bold === next.bold) return cached;
+  if (cached && cached.size === next.size && cached.bold === next.bold && cached.colorIcons === next.colorIcons) return cached;
   cached = next;
   return next;
 }
@@ -69,6 +69,12 @@ export function TextSettings() {
           hint="Gör vanlig text lite tjockare så den är lättare att läsa. Gäller bara den här enheten."
           on={choice.bold}
           onToggle={() => choose({ ...choice, bold: !choice.bold })}
+        />
+        <SwitchRow
+          label="Färgglada ikoner"
+          hint="Ikonerna i menyn får olika färger: grönt, blått, sand och orange. Gäller bara den här enheten."
+          on={choice.colorIcons === true}
+          onToggle={() => choose({ ...choice, colorIcons: choice.colorIcons !== true })}
         />
       </ul>
     </section>

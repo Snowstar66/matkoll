@@ -5,6 +5,7 @@ import { TextSettings } from "./text-settings";
 
 afterEach(() => {
   localStorage.clear();
+  document.documentElement.removeAttribute("data-icons");
   document.documentElement.removeAttribute("data-text");
   document.documentElement.removeAttribute("data-bold");
 });
@@ -28,5 +29,18 @@ describe("Textstorlek and Fetare text", () => {
     expect(localStorage.getItem("livskoll-text")).toBeNull();
     await user.click(screen.getByRole("switch", { name: /Fetare text/ }));
     expect(document.documentElement.hasAttribute("data-bold")).toBe(true);
+  });
+
+  it("has Färgglada ikoner off from the start, and the switch sets data-icons and remembers it", async () => {
+    const user = userEvent.setup();
+    render(<TextSettings />);
+    const toggle = screen.getByRole("switch", { name: /Färgglada ikoner/ });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(document.documentElement.getAttribute("data-icons")).toBe("color");
+    expect(localStorage.getItem("livskoll-icons")).toBe("1");
+    await user.click(screen.getByRole("switch", { name: /Färgglada ikoner/ }));
+    expect(document.documentElement.hasAttribute("data-icons")).toBe(false);
+    expect(localStorage.getItem("livskoll-icons")).toBeNull();
   });
 });
