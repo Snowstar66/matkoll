@@ -42,7 +42,7 @@ function HitThumb({ hit }: { hit: ThingHit }) {
     <Link href={href} aria-label={showThingOnCardText(hit.name)} className="flex min-h-tap shrink-0 items-center rounded-sm" data-testid="hit-card-link">
       {/* The photo is served by the route that checks the user; nothing is fetched from anywhere else. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={thumbnail} alt="" loading="lazy" className="h-10 w-13 rounded-sm bg-border object-cover" data-testid="hit-thumbnail" />
+      <img src={thumbnail} alt="" loading="lazy" decoding="async" className="h-10 w-13 rounded-sm bg-border object-cover" data-testid="hit-thumbnail" />
     </Link>
   );
 }

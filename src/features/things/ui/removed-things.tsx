@@ -214,7 +214,7 @@ export function RemovedCardRow({ card }: { card: RemovedCard }) {
         <span className="block size-14 shrink-0 overflow-hidden rounded-md bg-border opacity-55" aria-hidden="true">
           {card.thumb ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={card.thumb} alt="" className="block size-14 object-cover" />
+            <img src={card.thumb} alt="" loading="lazy" decoding="async" className="block size-14 object-cover" />
           ) : null}
         </span>
         <span className="flex min-h-tap min-w-0 flex-1 flex-col justify-center">

@@ -15,7 +15,7 @@ function Thumb({ store, card }: { store: CardStore; card: WordCard }) {
     <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-fill text-ink-3">
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="size-full object-cover" />
+        <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
         "Aa"
       )}
