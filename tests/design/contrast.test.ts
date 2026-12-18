@@ -24,6 +24,8 @@ const colorNames = [
   "warm", "illus-bg",
   // Värdetips: the gold star, its darker edge, and the pill (a pale gold with dark text).
   "star", "star-edge", "star-tint", "star-ink",
+  // Prov i Språkträning: a school paper with a teacher's red pen, the same in both modes.
+  "paper", "paper-fill", "paper-line", "paper-edge", "paper-ink", "paper-red",
 ];
 
 /** [text, background, where it is used] */
@@ -50,6 +52,9 @@ const textPairs: [string, string, string][] = [
   ["hot-ink", "hot", "Toppklipp badge on an offer row"],
   ["sky-ink", "bg", "field error on /logga-in"],
   ["star-ink", "star-tint", "the pill Kan ha värde (Värdetips)"],
+  ["paper-ink", "paper", "the questions of a Prov"],
+  ["paper-ink", "paper-fill", "a chosen alternative in a Prov"],
+  ["paper-red", "paper", "the teacher's ticks, score and corrections in a marked Prov"],
   // Pairs the shell and building blocks add on top of DESIGN.md's list:
   ["accent", "surface", "active tab label, heart, text button in a sheet"],
   ["accent", "bg", "text button on the page"],
@@ -73,8 +78,8 @@ describe("design tokens", () => {
     );
   });
 
-  it("has no red except the ICA badge, the warm offer tags (Story 9.15), Ta bort (Story 16.17) and the warm line art (Epic 20)", () => {
-    const warm = new Set(["danger", "store-ica", "deal-ink", "hot", "deal", "warm", "star", "star-edge"].flatMap((name) => [light[name], dark[name]]));
+  it("has no red except the ICA badge, the warm offer tags (Story 9.15), Ta bort (Story 16.17), the warm line art (Epic 20) and the teacher's pen in Prov", () => {
+    const warm = new Set(["danger", "store-ica", "deal-ink", "hot", "deal", "warm", "star", "star-edge", "paper-red"].flatMap((name) => [light[name], dark[name]]));
     for (const hex of [...Object.values(light), ...Object.values(dark)]) {
       if (warm.has(hex)) continue;
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
