@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, Suspense, useMemo, useState } from "react";
+import { useAccount } from "@/components/app-shell/account";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { StarIcon } from "@/components/icons";
@@ -48,6 +49,16 @@ function Sheet({ children, testId }: { children: ReactNode; testId?: string }) {
   );
 }
 
+/** The name of whoever is signed in, written in pen on the line for it. */
+function PupilName() {
+  const account = useAccount();
+  return (
+    <span className={`text-body ${pen}`} style={hand} data-testid="quiz-name">
+      {account?.name ?? ""}
+    </span>
+  );
+}
+
 /** The head of the paper: the subject and a ruled box with name, date, level and score. */
 function PaperHead({ language, level, count, score }: { language: WordLanguage; level: Level; count: number; score?: ReactNode }) {
   const today = useMemo(() => new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", year: "numeric" }).format(new Date()), []);
@@ -62,7 +73,9 @@ function PaperHead({ language, level, count, score }: { language: WordLanguage; 
       <div className="grid grid-cols-2 bg-paper">
         <div className={cell}>
           <span className={label}>Namn</span>
-          <span className="h-5" />
+          <Suspense fallback={<span className="h-5" />}>
+            <PupilName />
+          </Suspense>
         </div>
         <div className={`${cell} border-l-0`}>
           <span className={label}>Datum</span>

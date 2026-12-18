@@ -64,7 +64,7 @@ export function WordTable({ cards, language, onLanguage, onPractice }: { cards: 
       ) : (
         <WordRows lines={shown.map(lineOf)} mode={mode} opened={opened} onOpen={open} speakLanguage={language} testId="words-all" />
       )}
-      <Button fullWidth onClick={() => onPractice(shown)} data-testid="words-practice-table">
+      <Button variant="compact-primary" fullWidth onClick={() => onPractice(shown)} data-testid="words-practice-table">
         Öva dessa ({shown.length})
       </Button>
     </div>

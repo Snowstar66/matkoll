@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
-import { Chip, ChipRow } from "@/components/chip";
 import { LanguageChips } from "./language-chips";
 import { allItems, type Phrase, phraseRows, readExtras, readStars, writeExtras, writeStars } from "../domain/phrases";
 import { PhrasesView } from "./phrases-view";
 import { QuizScreen } from "./quiz-screen";
 import { SpeechNote } from "./speak-button";
-import { CameraIcon } from "@/components/icons";
+import { BookmarkIcon, CameraIcon, GlobeIcon, ListIcon, PenIcon, PlusIcon, SparkleIcon, SpeakerIcon, StarIcon } from "@/components/icons";
+import { Group, SectionBar, Stat, Tile } from "./dashboard";
 import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
 import { useCoarsePointer } from "@/components/use-coarse-pointer";
@@ -45,7 +45,7 @@ type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title:
 const maxPhotosAtOnce = 5;
 
 const tabs: readonly Tab[] = ["start", "photo", "cards", "table", "phrases", "quiz"];
-const tabLabels: Record<Tab, string> = { start: "Start", photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser", quiz: "Prov" };
+const sectionTitles: Record<Tab, string> = { start: "Start", photo: "Fota ett rum", cards: "Mina kort", table: "Glostabell", phrases: "Fraser och glosor", quiz: "Prov" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
 function ReadingResult({
@@ -87,7 +87,7 @@ function ReadingResult({
         <div className="flex flex-col gap-2 rounded-lg bg-surface p-3">
           <FieldLabel htmlFor={titleId}>Rubrik på kortet</FieldLabel>
           <Input id={titleId} value={title} maxLength={maxTitleChars} onChange={(event) => onTitle(event.target.value)} />
-          <Button fullWidth onClick={onSave} disabled={saving} data-testid="words-save-card">
+          <Button variant="compact-primary" fullWidth onClick={onSave} disabled={saving} data-testid="words-save-card">
             {saving ? "Sparar …" : "Spara kort"}
           </Button>
           {saveError ? <Notice role="alert">{saveError}</Notice> : null}
@@ -353,61 +353,47 @@ export function WordsScreen() {
     language,
   );
   const wordRows = allRows(cards, language);
+  const phraseAll = phraseRows(items.filter((item) => item.kind === "phrase"), language);
+  const basicRows = phraseRows(items.filter((item) => item.kind === "word"), language);
 
   return (
     <div className="flex flex-col gap-4" data-testid="words">
-      <ChipRow role="tablist" aria-label="Glosor" data-testid="words-tabs">
-        {(Object.keys(tabLabels) as Tab[]).map((entry) => (
-          <Chip
-            key={entry}
-            role="tab"
-            aria-selected={tab === entry}
-            selected={tab === entry}
-            count={entry === "cards" ? cards.length : entry === "table" ? wordCount : undefined}
-            onClick={() => go({ tab: entry, card: null })}
-            data-testid={`words-tab-${entry}`}
-          >
-            {tabLabels[entry]}
-          </Chip>
-        ))}
-      </ChipRow>
+      {tab !== "start" ? <SectionBar title={sectionTitles[tab]} onBack={() => go({ tab: "start", card: null })} /> : null}
 
       {tab === "start" ? (
         <div className="flex flex-col gap-4" data-testid="words-start">
           <LanguageChips language={language} onChange={chooseLanguage} />
-          <section className="flex flex-col gap-2" aria-labelledby="start-train">
-            <h2 id="start-train" className="text-section-label text-ink-2">
-              Träna
-            </h2>
-            <Button fullWidth disabled={wordRows.length === 0 || !store} onClick={() => setPractice(wordRows)} data-testid="start-practice-words">
-              {wordRows.length > 0 ? `Öva mina glosor (${wordRows.length})` : "Öva mina glosor"}
-            </Button>
-            {wordRows.length === 0 ? <p className="text-meta text-ink-2">Du har inga glosor än. Fota ett rum, eller använd ett förrådskort, så dyker de upp här.</p> : null}
-            <Button variant="secondary" fullWidth onClick={() => setTab("phrases")} data-testid="start-practice-phrases">
-              Öva fraser
-            </Button>
-            <Button variant="secondary" fullWidth onClick={() => setTab("quiz")} data-testid="start-quiz">
-              Gör ett prov
-            </Button>
+          <div className="grid grid-cols-4 gap-2" data-testid="words-stats">
+            <Stat value={wordRows.length} label="Glosor" />
+            <Stat value={phraseAll.length} label="Fraser" />
+            <Stat value={cards.length} label="Kort" />
+            <Stat value={starredRows.length} label="Stjärnor" />
+          </div>
+          <Group title="Träna">
+            <Tile
+              icon={<SparkleIcon size={20} />}
+              label="Öva glosor"
+              meta={wordRows.length > 0 ? `${wordRows.length} ord` : "Inga än"}
+              disabled={wordRows.length === 0 || !store}
+              onClick={() => setPractice(wordRows)}
+              testId="start-practice-words"
+            />
+            <Tile icon={<SpeakerIcon size={20} />} label="Öva fraser" meta={`${phraseAll.length} fraser`} tone="sky" onClick={() => setTab("phrases")} testId="start-practice-phrases" />
             {starredRows.length > 0 ? (
-              <Button variant="secondary" fullWidth disabled={!store} onClick={() => setPractice(starredRows)} data-testid="start-practice-starred">
-                Öva det jag stjärnmärkt ({starredRows.length})
-              </Button>
+              <Tile icon={<StarIcon size={20} />} label="Mina stjärnor" meta={`${starredRows.length} st`} tone="sand" disabled={!store} onClick={() => setPractice(starredRows)} testId="start-practice-starred" />
             ) : null}
-          </section>
-          <section className="flex flex-col gap-2" aria-labelledby="start-add">
-            <h2 id="start-add" className="text-section-label text-ink-2">
-              Lägg till material
-            </h2>
-            <Button variant="secondary" fullWidth onClick={() => setTab("photo")} data-testid="start-add-photo">
-              <CameraIcon size={22} />
-              Fota ett rum
-            </Button>
-            <Button variant="secondary" fullWidth onClick={() => setTab("phrases")} data-testid="start-add-more">
-              Hämta fler fraser och glosor
-            </Button>
-            <p className="text-meta text-ink-2">Har du ett kort i Förråd? Öppna kortet, tryck på ⋯ och välj Använd i Språkträning. Då görs kortet och sakerna på det till glosor, utan att bilden läses om.</p>
-          </section>
+            <Tile icon={<PenIcon size={20} />} label="Gör ett prov" meta="Rättas som i skolan" tone="sand" onClick={() => setTab("quiz")} testId="start-quiz" />
+          </Group>
+          <Group title="Lägg till">
+            <Tile icon={<CameraIcon size={20} />} label="Fota ett rum" meta="Glosor ur en bild" onClick={() => setTab("photo")} testId="start-add-photo" />
+            <Tile icon={<PlusIcon size={20} />} label="Hämta fler" meta="Nya fraser och glosor" tone="sky" onClick={() => setTab("phrases")} testId="start-add-more" />
+          </Group>
+          <Group title="Bläddra" columns={3}>
+            <Tile icon={<BookmarkIcon size={20} />} label="Kort" meta={`${cards.length}`} onClick={() => go({ tab: "cards", card: null })} testId="words-tab-cards" />
+            <Tile icon={<ListIcon size={20} />} label="Tabell" meta={`${wordCount}`} tone="sky" onClick={() => go({ tab: "table", card: null })} testId="words-tab-table" />
+            <Tile icon={<GlobeIcon size={20} />} label="Fraser" meta={`${phraseAll.length + basicRows.length}`} tone="sand" onClick={() => go({ tab: "phrases", card: null })} testId="words-tab-phrases" />
+          </Group>
+          <p className="text-meta text-ink-3">Förrådskort blir glosor: öppna kortet i Förråd, tryck på ⋯ och välj Använd i Språkträning.</p>
         </div>
       ) : null}
 
@@ -423,19 +409,19 @@ export function WordsScreen() {
               </Button>
             </div>
           ) : (
-            <Button fullWidth onClick={openCamera} data-testid="words-photo-button">
+            <Button variant="compact-primary" fullWidth onClick={openCamera} data-testid="words-photo-button">
               <CameraIcon size={22} />
               {readings.length > 0 ? "Fota något nytt" : "Fota"}
             </Button>
           )}
           {!busy && touch ? (
-            <Button variant="text" fullWidth onClick={() => picker.current?.click()} data-testid="words-album">
+            <Button variant="compact" fullWidth onClick={() => picker.current?.click()} data-testid="words-album">
               Välj från album (flera går bra)
             </Button>
           ) : null}
           {error ? <Notice role="alert">{error}</Notice> : null}
           {!busy && readings.filter((entry) => !entry.savedId).length > 1 ? (
-            <Button variant="secondary" fullWidth onClick={() => void saveAll()} data-testid="words-save-all">
+            <Button variant="compact" fullWidth onClick={() => void saveAll()} data-testid="words-save-all">
               Spara alla kort ({readings.filter((entry) => !entry.savedId).length})
             </Button>
           ) : null}

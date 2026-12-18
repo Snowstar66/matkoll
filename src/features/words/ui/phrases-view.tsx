@@ -194,11 +194,11 @@ export function PhrasesView({
         wrap
         testId="phrases-list"
       />
-      <Button fullWidth disabled={shown.length === 0} onClick={() => onPractice(phraseRows(shown, language))} data-testid="phrases-practice">
+      <Button variant="compact-primary" fullWidth disabled={shown.length === 0} onClick={() => onPractice(phraseRows(shown, language))} data-testid="phrases-practice">
         Öva dessa ({shown.length})
       </Button>
       {!onlyStarred && starredInView.length > 0 && starredInView.length < shown.length ? (
-        <Button variant="secondary" fullWidth onClick={() => onPractice(phraseRows(starredInView, language))} data-testid="phrases-practice-starred">
+        <Button variant="compact" fullWidth onClick={() => onPractice(phraseRows(starredInView, language))} data-testid="phrases-practice-starred">
           Öva bara stjärnorna ({starredInView.length})
         </Button>
       ) : null}
@@ -214,7 +214,7 @@ export function PhrasesView({
             </Chip>
           ))}
         </ChipRow>
-        <Button variant="secondary" fullWidth disabled={busy} onClick={() => void fetchMore()} data-testid="phrases-fetch">
+        <Button variant="compact-primary" fullWidth disabled={busy} onClick={() => void fetchMore()} data-testid="phrases-fetch">
           {busy ? "Hämtar …" : `Hämta ${count} nya ${noun}`}
         </Button>
         {message ? (
