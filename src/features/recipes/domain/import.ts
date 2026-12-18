@@ -34,7 +34,12 @@ export type ImportRequest = z.infer<typeof importRequestSchema>;
  * importRecipe: the bytes, already checked for size, and the type read from
  * them. Only in memory for the request; never stored.
  */
-export type PhotoImport = { kind: "photo"; image: { data: Uint8Array; mediaType: ImageMediaType } };
+export type PhotoImport = {
+  kind: "photo";
+  image: { data: Uint8Array; mediaType: ImageMediaType };
+  /** All the pages when the recipe came as several photos (the first is `image`), in order. */
+  images?: { data: Uint8Array; mediaType: ImageMediaType }[];
+};
 
 /** Everything importRecipe takes: pasted text, a link or a photo. */
 export type ImportInput = ImportRequest | PhotoImport;

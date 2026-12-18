@@ -52,6 +52,18 @@ export const maxMenuBodyBytes = 4 * 1024 * 1024;
 /** What the photos of one menu reading may weigh together; the client makes larger pages smaller to fit. */
 export const menuPhotosBudgetBytes = maxMenuBodyBytes - 64 * 1024;
 
+/**
+ * Importera recept: a recipe that is too big for one photo is read from one to this many (its pages), all sent in one
+ * request and read in one AI call that gives one recipe.
+ */
+export const maxRecipePages = 6;
+
+/** The largest request with the pages of a recipe: under Vercel's 4.5 MB, as for a menu. */
+export const maxRecipeBodyBytes = maxMenuBodyBytes;
+
+/** What the photos of one recipe may weigh together; the client makes larger pages smaller to fit. */
+export const recipePhotosBudgetBytes = menuPhotosBudgetBytes;
+
 /** The image types the AI port takes. */
 export const imageMediaTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 export type ImageMediaType = (typeof imageMediaTypes)[number];

@@ -24,9 +24,10 @@ import { useCoarsePointer } from "@/components/use-coarse-pointer";
 import { type Device, recipeSiteLink } from "@/lib/device";
 import { useDevice } from "@/lib/use-device";
 import { downscaleImage } from "@/lib/downscale-image";
+import { maxPlacePhotoSide, maxRecipePages } from "@/lib/images";
 import { useAiJobs, useShowingAiResults } from "@/lib/ai-jobs-client";
 import { type AiJob } from "@/lib/ai-job-shape";
-import { fail, isErrorCode, type AppError } from "@/lib/errors";
+import { fail, isErrorCode, ok, type AppError } from "@/lib/errors";
 import {
   importErrorMessage,
   importLinkTooLongMessage,
@@ -39,6 +40,7 @@ import {
 } from "../domain/import";
 import { noRecipeHelp } from "../domain/social-platform";
 import { findRecipeBySource } from "../actions/find-recipe-by-source";
+import { fitRecipePhotos } from "../actions/fit-recipe-photos";
 import { kindOfJob } from "./saved-imports";
 import { appName } from "@/app/app-info";
 import { AiWorking } from "@/components/ai-working";
@@ -152,8 +154,10 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
   const [tab, setTab] = useState<Tab>("link");
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
-  /** The last photo that could be made small, kept for "Försök igen" until the sheet closes. */
-  const [photo, setPhoto] = useState<Photo | null>(null);
+  /** The last photos (the pages of one recipe) that could be made small, kept for "Försök igen" until the sheet closes. */
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  /** More photos were chosen than a recipe takes. */
+  const [pagesNotice, setPagesNotice] = useState<string | null>(null);
   const photoCount = useRef(0);
   const [view, setView] = useState<"input" | "reading">("input");
   /** The last import's error, shown in the tab it was made from. */
@@ -202,7 +206,7 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
       autoStarted.current = true;
       if (autoImport.kind === "ok") {
         setUrl(autoImport.url);
-        void parse("url", null, autoImport.url);
+        void parse("url", [], autoImport.url);
       } else if (autoImport.kind === "invalid") {
         setUrl(autoImport.value);
         setError({ kind: "url", error: fail("fetch_invalid_url").error });
@@ -224,7 +228,7 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
   /** The import kind of the open tab. */
   const kind = kindFor[tab];
   /** What an import of this kind sends: the link, the text, or the id of the kept photo ("" when there is none). */
-  const valueFor = (of: ImportKind) => (of === "url" ? url : of === "text" ? text : photo ? String(photo.id) : "");
+  const valueFor = (of: ImportKind) => (of === "url" ? url : of === "text" ? text : photos.length > 0 ? photos.map((photo) => photo.id).join(",") : "");
   // Pasted text that has not been read counts as unsaved, so closing never loses it silently.
   // A link does not: it is quick to paste again.
   const isDirty = text.trim() !== "" && view !== "reading";
@@ -236,7 +240,8 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
     setTab("link");
     setUrl("");
     setText("");
-    setPhoto(null);
+    setPhotos([]);
+    setPagesNotice(null);
     setView("input");
     setError(null);
     setConfirm(null);
@@ -289,25 +294,30 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
   }
 
   /**
-   * Sends the link, the text or the photo (the kept one unless `photoToSend`
-   * is given) and waits for the job. A photo that is sent becomes the kept
-   * one, for "Försök igen".
+   * Sends the link, the text or the photos (the kept ones unless `photosToSend`
+   * is given) and waits for the job. Photos that are sent become the kept
+   * ones, for "Försök igen".
    */
-  async function parse(of: ImportKind, photoToSend: Photo | null = photo, valueOverride?: string) {
+  async function parse(of: ImportKind, photosToSend: Photo[] = photos, valueOverride?: string) {
     setConfirm(null);
     setDuplicate(null);
-    const value = of === "photo" ? (photoToSend ? String(photoToSend.id) : "") : (valueOverride ?? valueFor(of));
+    const value = of === "photo" ? photosToSend.map((photo) => photo.id).join(",") : (valueOverride ?? valueFor(of));
     if (!value.trim()) return;
-    if (of === "photo") setPhoto(photoToSend);
+    if (of === "photo") setPhotos(photosToSend);
     const controller = new AbortController();
     request.current = controller;
     setError(null);
     setView("reading");
 
     let started: Awaited<ReturnType<typeof start>>;
-    if (of === "photo" && photoToSend) {
+    if (of === "photo" && photosToSend.length > 1) {
+      // The pages of one recipe: one request, one job, one recipe.
       const form = new FormData();
-      form.append("image", photoToSend.image, "photo");
+      photosToSend.forEach((photo, index) => form.append("image", photo.image, `page-${index + 1}.jpg`));
+      started = await start("/api/ai/jobs/recipe-photos", form, crypto.randomUUID());
+    } else if (of === "photo" && photosToSend.length === 1) {
+      const form = new FormData();
+      form.append("image", photosToSend[0]!.image, "photo");
       form.append("kind", "import");
       started = await start("/api/ai/jobs/photo", form, crypto.randomUUID());
     } else {
@@ -386,12 +396,15 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
   useShowingAiResults("import", open && view === "reading");
 
   /**
-   * A photo from the camera or the file picker: made small in the browser
-   * (AD-15), kept for "Försök igen", then sent. "Läser receptet …" shows from
-   * the start, and "Avbryt" works while the photo is made small too. A photo
-   * that cannot be read or made small enough is never sent.
+   * Photos from the camera or the file picker (several at once from the picker: the pages of one recipe): made small
+   * in the browser (AD-15), kept for "Försök igen", then sent together as one recipe. "Läser receptet …" shows from
+   * the start, and "Avbryt" works while the photos are made small too. A photo that cannot be read or made small
+   * enough is never sent.
    */
-  async function choosePhoto(file: File) {
+  async function choosePhotos(chosen: File[]) {
+    const files = chosen.slice(0, maxRecipePages);
+    const left = chosen.length - files.length;
+    setPagesNotice(left > 0 ? `Högst ${maxRecipePages} sidor. ${left === 1 ? "En bild" : `${left} bilder`} kom inte med.` : null);
     setConfirm(null);
     request.current?.abort();
     const controller = new AbortController();
@@ -399,27 +412,41 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
     setError(null);
     setView("reading");
 
-    const prepared = await downscaleImage(file);
-    // Cancelled or closed meanwhile.
+    // One photo as before; several are kept larger (the small print of a big page) and then fitted to one request.
+    const side = files.length > 1 ? { maxSide: maxPlacePhotoSide } : undefined;
+    const made: Blob[] = [];
+    for (const file of files) {
+      const prepared = await downscaleImage(file, side);
+      // Cancelled or closed meanwhile.
+      if (request.current !== controller) return;
+      if (!prepared.ok) {
+        request.current = null;
+        // The photos kept from before stay, so "Försök igen" still works.
+        setError({ kind: "photo", error: prepared.error });
+        focusField.current = "photo";
+        setView("input");
+        return;
+      }
+      made.push(prepared.data);
+    }
+    const fitted = files.length > 1 ? await fitRecipePhotos(made) : ok(made);
     if (request.current !== controller) return;
     request.current = null;
-    if (!prepared.ok) {
-      // The photo kept from before stays, so "Försök igen" still works.
-      setError({ kind: "photo", error: prepared.error });
+    if (!fitted.ok) {
+      setError({ kind: "photo", error: fitted.error });
       focusField.current = "photo";
       setView("input");
       return;
     }
-    photoCount.current += 1;
-    const next: Photo = { id: photoCount.current, image: prepared.data };
+    const next: Photo[] = fitted.data.map((image) => ({ id: (photoCount.current += 1), image }));
     void parse("photo", next);
   }
 
   /** The chosen file; the field is emptied so the same photo can be chosen again. */
   function onPhotoChosen(event: { currentTarget: HTMLInputElement }) {
-    const file = event.currentTarget.files?.[0];
+    const files = [...(event.currentTarget.files ?? [])];
     event.currentTarget.value = "";
-    if (file) void choosePhoto(file);
+    if (files.length > 0) void choosePhotos(files);
   }
 
   function cancel() {
@@ -618,6 +645,7 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
           ref={pickerRef}
           type="file"
           accept="image/*"
+          multiple
           tabIndex={-1}
           aria-hidden="true"
           className="sr-only"
@@ -792,6 +820,11 @@ export function ImportSheet({ open, onClose, showFinished = false, autoImport, s
                     {touch ? "Fotografera receptsidan i kokboken" : "Välj ett foto av receptsidan i kokboken"}.
                     AI-tjänsten läser av receptet och bilden sparas inte.
                   </p>
+                  <p className="text-body text-ink-2" data-testid="photo-pages-help">
+                    Är receptet på flera sidor? Tryck på Välj bild och markera alla fotona på en gång, upp till {maxRecipePages}. AI-tjänsten sätter ihop dem till ett recept
+                    och tar bort det som upprepas eller inte hör till receptet.
+                  </p>
+                  {pagesNotice ? <Notice role="status">{pagesNotice}</Notice> : null}
                   {/* Mounted empty, so the text is announced when it appears. */}
                   <div role="status">{reading && tab === "photo" ? <Reading waiting={waiting} /> : null}</div>
                 </div>
