@@ -289,6 +289,27 @@ export function dishAdvice(occasion: Occasion, dish: OccasionDish): { kind: "kee
   return null;
 }
 
+// Calories ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * What each guest gets if everything is eaten: the kcal of a portion of each dish times the amount per guest, added up.
+ * `kcalById` is the kcal per portion of a recipe (`null` when it cannot be counted reliably). `known` is how many dishes are
+ * in the figure and `missing` how many are left out, so the text can say it is about.
+ */
+export function kcalPerGuest(occasion: Occasion, kcalById: Readonly<Record<string, number | null>>): { kcal: number; known: number; missing: number } {
+  let kcal = 0;
+  let known = 0;
+  let missing = 0;
+  for (const dish of occasion.dishes) {
+    const perPortion = dish.recipeId ? kcalById[dish.recipeId] : null;
+    if (typeof perPortion === "number") {
+      kcal += perPortion * dish.perGuest;
+      known += 1;
+    } else missing += 1;
+  }
+  return { kcal: Math.round(kcal / 10) * 10, known, missing };
+}
+
 // Which recipes fit which feast -----------------------------------------------------------------------------------------
 
 const seasonWords: Record<Exclude<OccasionType, "egen">, readonly string[]> = {
@@ -305,6 +326,29 @@ export function fitsFeast(type: OccasionType, title: string): boolean {
   const lower = title.toLowerCase();
   return seasonWords[type].some((word) => lower.includes(word));
 }
+
+const courseWords: Record<Course, readonly string[]> = {
+  kallt: ["sill", "gravad", "rimmad", "lax", "matjes", "ansjovis", "röra", "inlagd", "ägg", "sallad", "paté", "pastej"],
+  varmt: ["skinka", "köttbullar", "revbensspjäll", "prinskorv", "korv", "lamm", "kalkon", "lutfisk", "oxfilé", "kyckling", "fläsk", "stek", "biff", "gryta", "lax", "ugnsbakad"],
+  tillbehor: ["potatis", "gratäng", "janssons", "rödkål", "kål", "sallad", "gröt", "rotfrukt", "bröd", "sås", "stuvad", "grönsak"],
+  potatis: ["potatis", "gratäng", "janssons", "rödkål", "kål", "sallad", "sås", "stuvad", "grönsak"],
+  dessert: ["kaka", "tårta", "mousse", "pannacotta", "glass", "paj", "pudding", "gröt", "kräm", "kolasås", "rabarber", "jordgubb", "dessert", "ris à la malta", "äppelkaka", "saffranspannkaka"],
+  godis: ["knäck", "kola", "choklad", "konfekt", "fudge", "pepparkak", "toffee", "marsipan", "polkagris", "kakor", "lussekatt", "godis", "brända mandlar"],
+  forratt: ["toast", "soppa", "sallad", "carpaccio", "paté", "förrätt", "skagen", "tartar"],
+  grillat: ["grill", "spett", "bbq", "burgare", "hamburgare", "bränd", "revben", "korv", "kotlett", "entrecôte"],
+  tilltugg: ["dip", "ost", "canapé", "tapas", "nötter", "chips", "blinis", "paj", "pizza", "tilltugg", "snacks"],
+  kraftor: ["kräft", "kräftor", "västerbotten", "paj", "bröd"],
+};
+
+/** A title that looks like it belongs to a part of the table ("Köttbullar": Varmt), for the tips when a dish is added. */
+export function fitsCourse(course: Course, title: string): boolean {
+  const lower = title.toLowerCase();
+  return courseWords[course].some((word) => lower.includes(word));
+}
+
+/** How well a recipe suits a part of a feast: 3 for both, 2 for the feast, 1 for the part of the table, 0 for neither. */
+export const suggestionScore = (type: OccasionType, course: Course | null, title: string): number =>
+  (fitsFeast(type, title) ? 2 : 0) + (course !== null && fitsCourse(course, title) ? 1 : 0);
 
 /** The feasts a title looks like it belongs to ("Sillsallad": jul, påsk, midsommar), for a chip. */
 export function feastsOf(title: string): OccasionType[] {

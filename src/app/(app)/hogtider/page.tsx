@@ -5,6 +5,8 @@ import { Notice } from "@/components/notice";
 import { Skeleton } from "@/components/skeleton";
 import { requireUserOrRedirect } from "@/features/auth/server";
 import { getIngredientSummaries } from "@/features/catalog/server";
+import { isTrustworthy, namedLines, recipeNutrition, roundedKcal } from "@/features/nutrition";
+import { getIngredientNutritionWithNames } from "@/features/nutrition/server";
 import { getOccasions, OccasionsDataError } from "@/features/occasions/server";
 import { OccasionsScreen } from "@/features/occasions/ui/occasions-screen";
 import { listRecipeRows, RecipeDataError } from "@/features/recipes/server";
@@ -49,5 +51,23 @@ async function OccasionsContent() {
     originalServings: row.originalServings,
     lines: row.lines.map((line) => ({ ingredientId: line.ingredientId, amount: line.amount, unit: line.unit, isVague: line.isVague, originalText: line.originalText })),
   }));
-  return <OccasionsScreen recipes={recipes} names={names} sections={sections} initial={initial} />;
+  const kcal = await readKcal(rows);
+  return <OccasionsScreen recipes={recipes} names={names} sections={sections} kcal={kcal} initial={initial} />;
+}
+
+/** The kcal of a portion of each recipe (`null` when it cannot be counted reliably); `{}` when it cannot be read, and the figure is left out. */
+async function readKcal(rows: Awaited<ReturnType<typeof listRecipeRows>>): Promise<Record<string, number | null>> {
+  try {
+    const ids = [...new Set(rows.flatMap((row) => row.lines.flatMap((line) => (line.ingredientId ? [line.ingredientId] : []))))];
+    const { byId, names } = await getIngredientNutritionWithNames(ids);
+    return Object.fromEntries(
+      rows.map((row) => {
+        const nutrition = recipeNutrition(namedLines(row.lines, names), byId, row.originalServings);
+        return [row.id, isTrustworthy(nutrition.coverage) ? roundedKcal(nutrition.perServing.kcal) : null];
+      }),
+    );
+  } catch (error) {
+    console.error("occasion_kcal_unavailable", { reason: error instanceof Error ? error.name : "unknown" });
+    return {};
+  }
 }

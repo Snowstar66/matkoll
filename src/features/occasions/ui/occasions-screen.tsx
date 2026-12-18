@@ -41,6 +41,8 @@ import {
   type OccasionType,
   perGuestChoices,
   courseWarning,
+  kcalPerGuest,
+  suggestionScore,
   dishAdvice,
   portionsText,
   prepDayChoices,
@@ -92,6 +94,7 @@ export function OccasionsScreen({
   recipes,
   names,
   sections = {},
+  kcal = {},
   initial,
   api = serverApi,
 }: {
@@ -99,6 +102,8 @@ export function OccasionsScreen({
   names: Readonly<Record<string, string>>;
   /** The store section of each ingredient, for the categories of the shopping list. */
   sections?: Readonly<Record<string, Section>>;
+  /** The kcal of a portion of each recipe, for what each guest gets (`null`: not counted reliably). */
+  kcal?: Readonly<Record<string, number | null>>;
   initial: readonly Occasion[];
   api?: OccasionsApi;
 }) {
@@ -246,6 +251,7 @@ export function OccasionsScreen({
         byId={byId}
         names={names}
         sections={sections}
+        kcal={kcal}
         today={today}
         onChange={update}
         onBack={() => setOpenId(null)}
@@ -394,6 +400,18 @@ function NewOccasionSheet({ open, today, onClose, onCreate }: { open: boolean; t
   );
 }
 
+/** What each guest gets if everything is eaten, about, in kcal. Said with care: the amounts are a guess and not every dish is counted. */
+function KcalLine({ occasion, kcal }: { occasion: Occasion; kcal: Readonly<Record<string, number | null>> }) {
+  const { kcal: total, known, missing } = kcalPerGuest(occasion, kcal);
+  if (known === 0) return null;
+  return (
+    <p className="rounded-lg bg-surface px-4 py-3 text-meta text-ink-2" data-testid="occasion-kcal">
+      <span className="text-body font-semibold text-ink">Cirka {total.toLocaleString("sv-SE")} kcal per gäst</span> om man äter upp allt av det du planerat.
+      {missing > 0 ? ` ${missing === 1 ? "En rätt" : `${missing} rätter`} saknas i siffran (ingen säker näringsuppgift).` : ""} Det är en uppskattning.
+    </p>
+  );
+}
+
 /** How far the table has come: a bar with a tick for each part that has a dish, and in words which parts are still empty. */
 function Growing({ occasion }: { occasion: Occasion }) {
   const parts = kindOf(occasion.type).courses;
@@ -468,6 +486,7 @@ function OccasionView({
   byId,
   names,
   sections,
+  kcal,
   today,
   onChange,
   onBack,
@@ -479,6 +498,7 @@ function OccasionView({
   byId: ReadonlyMap<string, ListRecipe>;
   names: Readonly<Record<string, string>>;
   sections: Readonly<Record<string, Section>>;
+  kcal: Readonly<Record<string, number | null>>;
   today: string;
   onChange: (occasion: Occasion) => void;
   onBack: () => void;
@@ -635,6 +655,7 @@ function OccasionView({
         </>
       ) : null}
 
+      {view === "dishes" && occasion.dishes.length > 0 && Object.keys(kcal).length > 0 ? <KcalLine occasion={occasion} kcal={kcal} /> : null}
       {view === "list" ? <ShoppingView occasion={occasion} byId={byId} names={names} sections={sections} onChange={onChange} /> : null}
       {view === "cook" ? <CookView occasion={occasion} today={today} editable={editable && !paused} onChange={onChange} /> : null}
 
@@ -733,8 +754,14 @@ function RecipePicker({
   const sorted = useMemo(() => {
     const text = query.trim().toLowerCase();
     const list = recipes.filter((recipe) => text === "" || recipe.title.toLowerCase().includes(text));
-    return [...list.filter((recipe) => fitsFeast(type, recipe.title)), ...list.filter((recipe) => !fitsFeast(type, recipe.title))].slice(0, 100);
-  }, [recipes, query, type]);
+    // The best fit first: both the feast and this part of the table, then the feast, then the part of the table, then the rest.
+    return list
+      .map((recipe, index) => ({ recipe, index, score: suggestionScore(type, course, recipe.title) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map(({ recipe }) => recipe)
+      .slice(0, 100);
+  }, [recipes, query, type, course]);
+  const suggested = query.trim() === "" ? sorted.filter((recipe) => suggestionScore(type, course, recipe.title) > 0).length : 0;
   return (
     <Sheet open={open} onClose={onClose} title={course ? `Lägg till: ${courses[course].label}` : "Lägg till rätt"} closeLabel="Klar">
       <div className="flex flex-col gap-3">
@@ -742,6 +769,13 @@ function RecipePicker({
         {recipes.length === 0 ? (
           <p className="text-body text-ink-2">
             Du har inga recept än. <Link href="/recept" className="font-semibold underline">Öppna Recept</Link> och lägg till några.
+          </p>
+        ) : null}
+        {recipes.length > 0 && query.trim() === "" ? (
+          <p className="text-meta text-ink-2" data-testid="picker-suggestions">
+            {suggested > 0
+              ? `${suggested} av dina recept passar ${course ? courses[course].label.toLowerCase() : "bordet"} till ${kindOf(type).label.toLowerCase()}. De ligger först.`
+              : `Inget av dina recept ser ut att passa ${course ? courses[course].label.toLowerCase() : "bordet"} till ${kindOf(type).label.toLowerCase()} än. Sök bland alla, eller lägg till ett recept i Recept.`}
           </p>
         ) : null}
         <ul className="flex flex-col rounded-lg bg-surface" data-testid="picker-list">
@@ -753,7 +787,7 @@ function RecipePicker({
                 <RecipeImage src={recipe.imageUrl ?? null} dish={recipe.dish} title={recipe.title} artSize={32} className="size-11 shrink-0 rounded-[10px]" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-row-title text-ink">{recipe.title}</span>
-                  {fitsFeast(type, recipe.title) ? <span className="text-badge text-accent">Passar {kindOf(type).label.toLowerCase()}</span> : feasts.length > 0 ? <span className="text-badge text-ink-3">Passar {feasts.map((id) => kindOf(id).label.toLowerCase()).join(", ")}</span> : null}
+                  {suggestionScore(type, course, recipe.title) === 3 ? <span className="text-badge text-accent" data-testid="picker-best">Passar {course ? courses[course].label.toLowerCase() : "bordet"} till {kindOf(type).label.toLowerCase()}</span> : fitsFeast(type, recipe.title) ? <span className="text-badge text-accent">Passar {kindOf(type).label.toLowerCase()}</span> : feasts.length > 0 ? <span className="text-badge text-ink-3">Passar {feasts.map((id) => kindOf(id).label.toLowerCase()).join(", ")}</span> : null}
                 </span>
                 <button
                   type="button"
