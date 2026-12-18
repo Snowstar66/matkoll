@@ -123,7 +123,7 @@ describe("Högtider", () => {
     render(<Screen />);
     const card = await screen.findByTestId("occasion-card");
     expect(card).toHaveTextContent("Julbordet");
-    expect(card).toHaveTextContent("1 rätter");
+    expect(card).toHaveTextContent("1 rätt");
   });
 
   it("asks before it takes a feast away", async () => {
@@ -159,7 +159,7 @@ describe("shared with the household", () => {
 
     first.unmount();
     render(<Screen />);
-    expect(await screen.findByTestId("occasion-card")).toHaveTextContent("1 rätter");
+    expect(await screen.findByTestId("occasion-card")).toHaveTextContent("1 rätt");
   });
 
   it("says so when a change could not be saved, and shows the household's version", async () => {
@@ -180,5 +180,19 @@ describe("shared with the household", () => {
     // The recipe is not among the household's: the dish stays with its title and no recipe.
     expect(server.state.list[0]).toMatchObject({ name: "Påskbordet", dishes: [{ title: "Sillsallad", recipeId: null }] });
     await waitFor(() => expect(localStorage.getItem(occasionsStorageKey)).toBeNull());
+  });
+});
+
+describe("the look of it", () => {
+  it("shows the days left, how far the table has come, and that the household sees it", async () => {
+    const u = userEvent.setup();
+    const view = await startJul(u);
+    expect(within(view).getByTestId("occasion-hero")).toHaveTextContent("Julbordet");
+    expect(within(view).getByTestId("occasion-growing")).toHaveTextContent("0 av 5 delar har rätter");
+    expect(within(view).getByTestId("occasion-shared")).toHaveTextContent("Hela hushållet ser och kan ändra planen");
+    await u.click(within(view).getByTestId("add-kallt"));
+    await u.click(within(await screen.findByTestId("picker-list")).getAllByRole("button")[0]!);
+    await u.click(screen.getByRole("button", { name: "Klar" }));
+    expect(within(view).getByTestId("occasion-growing")).toHaveTextContent("1 av 5 delar har rätter. Saknas: varmt");
   });
 });

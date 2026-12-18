@@ -1,5 +1,6 @@
 import { formatQuantity, type Unit } from "@/features/catalog";
 import { factorText, scaleFactor } from "@/features/recipes";
+import type { DishKind } from "@/lib/dish-kind";
 
 // Högtider (Tillval): a plan for a feast that is not tied to the days of a week: Julbordet, Påskbordet, Midsommar. It is
 // started, planned over weeks (recipes put on the parts of the table, with the portions per guest), paused and taken up
@@ -9,31 +10,31 @@ import { factorText, scaleFactor } from "@/features/recipes";
 export type Course = "kallt" | "varmt" | "tillbehor" | "dessert" | "godis" | "forratt" | "potatis" | "grillat" | "tilltugg" | "kraftor";
 
 /** The parts of a table: its name, and how much of a recipe one guest has by default (a portion of the recipe per guest). */
-export const courses: Record<Course, { label: string; perGuest: number }> = {
-  kallt: { label: "Sill och kallt", perGuest: 0.4 },
-  varmt: { label: "Varmt", perGuest: 0.5 },
-  tillbehor: { label: "Tillbehör", perGuest: 0.4 },
-  dessert: { label: "Dessert", perGuest: 0.5 },
-  godis: { label: "Godis och sött", perGuest: 0.25 },
-  forratt: { label: "Förrätt", perGuest: 0.5 },
-  potatis: { label: "Potatis och tillbehör", perGuest: 0.5 },
-  grillat: { label: "Grillat", perGuest: 0.5 },
-  tilltugg: { label: "Tilltugg", perGuest: 0.25 },
-  kraftor: { label: "Kräftor och bröd", perGuest: 1 },
+export const courses: Record<Course, { emoji: string; label: string; perGuest: number }> = {
+  kallt: { emoji: "🐟", label: "Sill och kallt", perGuest: 0.4 },
+  varmt: { emoji: "🍖", label: "Varmt", perGuest: 0.5 },
+  tillbehor: { emoji: "🥔", label: "Tillbehör", perGuest: 0.4 },
+  dessert: { emoji: "🍰", label: "Dessert", perGuest: 0.5 },
+  godis: { emoji: "🍬", label: "Godis och sött", perGuest: 0.25 },
+  forratt: { emoji: "🥗", label: "Förrätt", perGuest: 0.5 },
+  potatis: { emoji: "🥔", label: "Potatis och tillbehör", perGuest: 0.5 },
+  grillat: { emoji: "🔥", label: "Grillat", perGuest: 0.5 },
+  tilltugg: { emoji: "🥂", label: "Tilltugg", perGuest: 0.25 },
+  kraftor: { emoji: "🦞", label: "Kräftor och bröd", perGuest: 1 },
 };
 
 export type OccasionType = "jul" | "nyar" | "pask" | "midsommar" | "kraftskiva" | "egen";
 
-export type OccasionKind = { id: OccasionType; label: string; name: string; courses: readonly Course[] };
+export type OccasionKind = { id: OccasionType; emoji: string; label: string; name: string; courses: readonly Course[] };
 
 /** The usual feasts, and "Eget tillfälle" for the rest. */
 export const occasionKinds: readonly OccasionKind[] = [
-  { id: "jul", label: "Jul", name: "Julbordet", courses: ["kallt", "varmt", "tillbehor", "dessert", "godis"] },
-  { id: "nyar", label: "Nyår", name: "Nyårsmiddagen", courses: ["tilltugg", "forratt", "varmt", "dessert"] },
-  { id: "pask", label: "Påsk", name: "Påskbordet", courses: ["kallt", "varmt", "tillbehor", "dessert"] },
-  { id: "midsommar", label: "Midsommar", name: "Midsommarbordet", courses: ["kallt", "potatis", "grillat", "dessert"] },
-  { id: "kraftskiva", label: "Kräftskiva", name: "Kräftskivan", courses: ["kraftor", "tillbehor", "dessert"] },
-  { id: "egen", label: "Eget tillfälle", name: "Festen", courses: ["forratt", "varmt", "tillbehor", "dessert"] },
+  { id: "jul", emoji: "🎄", label: "Jul", name: "Julbordet", courses: ["kallt", "varmt", "tillbehor", "dessert", "godis"] },
+  { id: "nyar", emoji: "🎆", label: "Nyår", name: "Nyårsmiddagen", courses: ["tilltugg", "forratt", "varmt", "dessert"] },
+  { id: "pask", emoji: "🐣", label: "Påsk", name: "Påskbordet", courses: ["kallt", "varmt", "tillbehor", "dessert"] },
+  { id: "midsommar", emoji: "🌼", label: "Midsommar", name: "Midsommarbordet", courses: ["kallt", "potatis", "grillat", "dessert"] },
+  { id: "kraftskiva", emoji: "🦞", label: "Kräftskiva", name: "Kräftskivan", courses: ["kraftor", "tillbehor", "dessert"] },
+  { id: "egen", emoji: "🎉", label: "Eget tillfälle", name: "Festen", courses: ["forratt", "varmt", "tillbehor", "dessert"] },
 ];
 
 export const kindOf = (type: OccasionType): OccasionKind => occasionKinds.find((entry) => entry.id === type) ?? occasionKinds[occasionKinds.length - 1]!;
@@ -259,6 +260,10 @@ export function feastsOf(title: string): OccasionType[] {
 export type ListRecipe = {
   id: string;
   title: string;
+  /** The recipe's own photo, or `null` for a drawing of the dish. */
+  imageUrl?: string | null;
+  /** The kind of dish drawn without a photo. */
+  dish?: DishKind;
   originalServings: number;
   lines: readonly { ingredientId: string | null; amount: number | null; unit: Unit | null; isVague: boolean; originalText: string }[];
 };
