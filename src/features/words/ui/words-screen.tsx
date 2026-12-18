@@ -382,7 +382,7 @@ export function WordsScreen() {
             {starredRows.length > 0 ? (
               <Tile icon={<StarIcon size={20} />} label="Mina stjärnor" meta={`${starredRows.length} st`} tone="sand" disabled={!store} onClick={() => setPractice(starredRows)} testId="start-practice-starred" />
             ) : null}
-            <Tile icon={<PenIcon size={20} />} label="Gör ett prov" meta="Rättas som i skolan" tone="sand" onClick={() => setTab("quiz")} testId="start-quiz" />
+            <Tile icon={<PenIcon size={20} />} label="Gör ett prov" meta="Frågor, poäng och betyg" tone="sand" onClick={() => setTab("quiz")} testId="start-quiz" />
           </Group>
           <Group title="Lägg till">
             <Tile icon={<CameraIcon size={20} />} label="Fota ett rum" meta="Glosor ur en bild" onClick={() => setTab("photo")} testId="start-add-photo" />
