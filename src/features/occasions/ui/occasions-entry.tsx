@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useOption } from "@/lib/use-option";
-import { kindOf, type Occasion, todayText, untilText } from "../domain/occasions";
+import { isActive, kindOf, type Occasion, todayText, untilText } from "../domain/occasions";
 
 /**
  * The way into Högtider from Matsedel, only while the Tillval is on: a quiet chip on the row of chips under the week
@@ -27,7 +27,10 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
   }, [occasions, enabled]);
   if (!enabled) return null;
   const today = todayText();
-  const next = [...(list ?? [])].filter((entry) => entry.status !== "paused").sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"))[0];
+  // Only what is under way counts: a paused or archived feast is not on the chip.
+  const active = [...(list ?? [])].filter(isActive).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  const next = active[0];
+  const several = active.length > 1;
   return (
     <Link
       href="/hogtider"
@@ -35,9 +38,9 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
       className="relative inline-flex min-h-[34px] max-w-full min-w-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 py-1 text-control font-medium text-ink-2 outline-none before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <span aria-hidden="true" className="text-[1rem] leading-none">
-        {next ? kindOf(next.type).emoji : "🎄"}
+        {next && !several ? kindOf(next.type).emoji : "🎄"}
       </span>
-      <span className="truncate">{next ? `${next.name} ${untilText(next.date, today)}` : "Högtider"}</span>
+      <span className="truncate">{several ? `Högtider (${active.length})` : next ? `${next.name} ${untilText(next.date, today)}` : "Högtider"}</span>
     </Link>
   );
 }

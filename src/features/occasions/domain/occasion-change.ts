@@ -7,7 +7,7 @@ import { type Course, courses, isDate, isUuid, maxDishes, maxGuests, type Occasi
 
 const types = occasionKinds.map((kind) => kind.id) as [OccasionType, ...OccasionType[]];
 const courseIds = Object.keys(courses) as [Course, ...Course[]];
-const statuses = ["planning", "paused", "locked"] as const satisfies readonly OccasionStatus[];
+const statuses = ["planning", "paused", "locked", "archived"] as const satisfies readonly OccasionStatus[];
 
 const headerSchema = z.object({
   type: z.enum(types),
@@ -92,7 +92,7 @@ export function occasionFromRows(
   checks: readonly { line_key: string }[],
 ): Occasion | null {
   if (!types.includes(row.type as OccasionType)) return null;
-  const status: OccasionStatus = row.status === "paused" || row.status === "locked" ? row.status : "planning";
+  const status: OccasionStatus = row.status === "paused" || row.status === "locked" || row.status === "archived" ? row.status : "planning";
   return {
     id: row.id,
     type: row.type as OccasionType,

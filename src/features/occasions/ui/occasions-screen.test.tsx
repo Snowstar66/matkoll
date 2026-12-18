@@ -212,3 +212,36 @@ describe("planning again", () => {
     expect(await screen.findAllByTestId("occasion-card")).toHaveLength(2);
   });
 });
+
+describe("the archive", () => {
+  it("puts a done feast away, out of the list under way, and brings it back or copies it for next time", async () => {
+    const u = userEvent.setup();
+    const view = await startJul(u);
+    await u.click(within(view).getByTestId("add-kallt"));
+    await u.click(within(await screen.findByTestId("picker-list")).getAllByRole("button")[0]!);
+    await u.click(screen.getByRole("button", { name: "Klar" }));
+    await u.click(within(view).getByTestId("occasion-archive-it"));
+    expect(within(view).getByTestId("occasion-status")).toHaveTextContent("Arkiverad");
+    expect(within(view).queryByTestId("add-kallt")).not.toBeInTheDocument();
+    await waitFor(() => expect(server.state.list[0]?.status).toBe("archived"));
+
+    await u.click(screen.getByTestId("occasion-back"));
+    expect(screen.getByText(/Inget pågår just nu/)).toBeInTheDocument();
+    expect(screen.queryByTestId("occasion-list")?.children ?? []).toHaveLength(0);
+    const archive = screen.getByTestId("occasion-archive");
+    expect(archive).toHaveTextContent("Arkiv (1)");
+
+    // A copy to plan again starts from it, and the archived one stays.
+    await u.click(within(archive).getByTestId("occasion-card"));
+    await u.click(await screen.findByTestId("occasion-copy"));
+    await waitFor(() => expect(server.state.list).toHaveLength(2));
+    expect(server.state.list.filter((entry) => entry.status === "archived")).toHaveLength(1);
+    expect(server.state.list.find((entry) => entry.status === "planning")?.dishes).toHaveLength(1);
+
+    await u.click(screen.getByTestId("occasion-back"));
+    await u.click(within(screen.getByTestId("occasion-archive")).getByTestId("occasion-card"));
+    await u.click(await screen.findByTestId("occasion-unarchive"));
+    await waitFor(() => expect(server.state.list.every((entry) => entry.status === "planning")).toBe(true));
+  });
+});
+
