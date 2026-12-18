@@ -15,15 +15,18 @@ describe("Textstorlek and Fetare text", () => {
     render(<TextSettings />);
     expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
     expect(document.documentElement.hasAttribute("data-text")).toBe(false);
+    // Fetare text is on from the start.
+    expect(screen.getByRole("switch", { name: /Fetare text/ })).toBeChecked();
     await user.click(screen.getByRole("radio", { name: "Större" }));
     expect(document.documentElement.getAttribute("data-text")).toBe("xl");
     expect(localStorage.getItem("livskoll-text")).toBe("xl");
     await user.click(screen.getByRole("switch", { name: /Fetare text/ }));
-    expect(document.documentElement.hasAttribute("data-bold")).toBe(true);
+    expect(document.documentElement.hasAttribute("data-bold")).toBe(false);
+    expect(localStorage.getItem("livskoll-bold")).toBe("0");
     await user.click(screen.getByRole("radio", { name: "Standard" }));
     expect(document.documentElement.hasAttribute("data-text")).toBe(false);
     expect(localStorage.getItem("livskoll-text")).toBeNull();
     await user.click(screen.getByRole("switch", { name: /Fetare text/ }));
-    expect(document.documentElement.hasAttribute("data-bold")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-bold")).toBe(true);
   });
 });

@@ -13,27 +13,29 @@ const base = css.slice(0, css.indexOf(marker));
 describe("Textstorlek and Fetare text", () => {
   it("sets nothing on <html> at the default", () => {
     const root = document.createElement("html");
+    // Standard size sets no size; Fetare text is on by default and set off with a choice.
     applyTextChoice(defaultTextChoice, root);
     expect(root.hasAttribute("data-text")).toBe(false);
-    expect(root.hasAttribute("data-bold")).toBe(false);
-    applyTextChoice({ size: "xl", bold: true }, root);
-    expect(root.getAttribute("data-text")).toBe("xl");
     expect(root.hasAttribute("data-bold")).toBe(true);
+    applyTextChoice({ size: "xl", bold: false }, root);
+    expect(root.getAttribute("data-text")).toBe("xl");
+    expect(root.hasAttribute("data-bold")).toBe(false);
     applyTextChoice(defaultTextChoice, root);
     expect(root.hasAttribute("data-text")).toBe(false);
-    expect(root.hasAttribute("data-bold")).toBe(false);
+    expect(root.hasAttribute("data-bold")).toBe(true);
   });
 
-  it("boot script sets nothing with empty storage, and applies stored choices", () => {
+  it("boot script sets only Fetare text with empty storage, and applies stored choices", () => {
     localStorage.clear();
     new Function(textBootScript())();
     expect(document.documentElement.hasAttribute("data-text")).toBe(false);
-    expect(document.documentElement.hasAttribute("data-bold")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-bold")).toBe(true);
+    document.documentElement.removeAttribute("data-bold");
     localStorage.setItem("livskoll-text", "s");
-    localStorage.setItem("livskoll-bold", "1");
+    localStorage.setItem("livskoll-bold", "0");
     new Function(textBootScript())();
     expect(document.documentElement.getAttribute("data-text")).toBe("s");
-    expect(document.documentElement.hasAttribute("data-bold")).toBe(true);
+    expect(document.documentElement.hasAttribute("data-bold")).toBe(false);
     document.documentElement.removeAttribute("data-text");
     document.documentElement.removeAttribute("data-bold");
     localStorage.clear();
