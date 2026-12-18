@@ -196,3 +196,19 @@ describe("the look of it", () => {
     expect(within(view).getByTestId("occasion-growing")).toHaveTextContent("1 av 5 delar har rätter. Saknas: varmt");
   });
 });
+
+describe("planning again", () => {
+  it("makes a copy of a table with its dishes, which is a table of its own, and several can be open at once", async () => {
+    const u = userEvent.setup();
+    const view = await startJul(u);
+    await u.click(within(view).getByTestId("add-kallt"));
+    await u.click(within(await screen.findByTestId("picker-list")).getAllByRole("button")[0]!);
+    await u.click(screen.getByRole("button", { name: "Klar" }));
+    await u.click(within(view).getByTestId("occasion-copy"));
+    await waitFor(() => expect(server.state.list).toHaveLength(2));
+    expect(server.state.list.every((entry) => entry.dishes.length === 1)).toBe(true);
+    expect(new Set(server.state.list.flatMap((entry) => entry.dishes.map((dish) => dish.id))).size).toBe(2);
+    await u.click(screen.getByTestId("occasion-back"));
+    expect(await screen.findAllByTestId("occasion-card")).toHaveLength(2);
+  });
+});

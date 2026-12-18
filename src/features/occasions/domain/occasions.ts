@@ -203,6 +203,24 @@ export function cleanName(text: string, fallback: string): string {
   return cleaned === "" ? fallback : [...cleaned].slice(0, 40).join("");
 }
 
+/**
+ * A copy to plan again: the same feast with the same dishes, amounts and guests, a day a year later (or the feast's next day
+ * when the old one has no day or the year later is already past), nothing ticked, planned again. Dishes get new ids.
+ */
+export function copyOccasion(source: Occasion, today: string, now: Date = new Date()): Occasion {
+  const yearLater = source.date !== null ? `${Number(source.date.slice(0, 4)) + 1}${source.date.slice(4)}` : null;
+  const date = yearLater !== null && isDate(yearLater) && yearLater >= today ? yearLater : suggestedDate(source.type, today);
+  return {
+    ...source,
+    id: newId(),
+    date,
+    status: "planning",
+    dishes: source.dishes.map((dish) => ({ ...dish, id: newId() })),
+    checked: [],
+    createdAt: now.toISOString(),
+  };
+}
+
 /** Open for change: planned or paused (a paused one is changed by taking it up again), never a locked one. */
 export const isEditable = (occasion: Occasion) => occasion.status !== "locked";
 

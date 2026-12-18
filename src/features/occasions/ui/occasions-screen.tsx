@@ -17,6 +17,7 @@ import {
   type Course,
   changeDish,
   clampGuests,
+  copyOccasion,
   courses,
   dateText,
   daysUntil,
@@ -217,6 +218,11 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
         today={today}
         onChange={update}
         onBack={() => setOpenId(null)}
+        onCopy={() => {
+          const again = copyOccasion(open, today);
+          create(again);
+          setOpenId(again.id);
+        }}
         onDelete={() => {
           remove(open.id);
           setOpenId(null);
@@ -403,6 +409,7 @@ function OccasionView({
   today,
   onChange,
   onBack,
+  onCopy,
   onDelete,
 }: {
   occasion: Occasion;
@@ -412,6 +419,7 @@ function OccasionView({
   today: string;
   onChange: (occasion: Occasion) => void;
   onBack: () => void;
+  onCopy: () => void;
   onDelete: () => void;
 }) {
   const [view, setView] = useState<View>("dishes");
@@ -574,6 +582,10 @@ function OccasionView({
             </Button>
           </>
         ) : null}
+        <Button variant="secondary" fullWidth onClick={onCopy} data-testid="occasion-copy">
+          Planera igen: gör en kopia
+        </Button>
+        <p className="text-meta text-ink-2">Samma rätter, gäster och mängder med ett nytt datum, och inget är bockat. Det här bordet ligger kvar som det är.</p>
         {asking ? (
           <div className="flex flex-col gap-2" data-testid="occasion-delete-ask">
             <p className="text-body text-ink">Ta bort {occasion.name}? Receptten finns kvar.</p>
