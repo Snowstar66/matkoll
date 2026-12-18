@@ -14,7 +14,8 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
   const enabled = useOption("occasions");
   const [list, setList] = useState<readonly Occasion[] | null>(occasions ?? null);
   useEffect(() => {
-    if (occasions) return;
+    // Only read when the Tillval is on: nothing is asked of the database for those who do not use Högtider.
+    if (occasions || !enabled) return;
     let cancelled = false;
     void import("../actions/occasions").then(async ({ loadOccasions }) => {
       const answer = await loadOccasions();
@@ -23,7 +24,7 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
     return () => {
       cancelled = true;
     };
-  }, [occasions]);
+  }, [occasions, enabled]);
   if (!enabled) return null;
   const today = todayText();
   const next = [...(list ?? [])].filter((entry) => entry.status !== "paused").sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"))[0];
