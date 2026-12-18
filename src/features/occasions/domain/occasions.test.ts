@@ -88,7 +88,7 @@ describe("the occasion", () => {
 
   it("adds the shopping list up for the guests: the same ingredient in the same unit together, vague once, written lines kept", () => {
     const occasion = withDish(withDish(base(), sill, "kallt"), skinka, "varmt");
-    const { lines, missing } = shoppingList(occasion, new Map([sill, skinka].map((entry) => [entry.id, entry])), names);
+    const { lines, missing } = shoppingList(occasion, new Map([sill, skinka].map((entry) => [entry.id, entry])), names, { "i-sill": "Kött och fisk", "i-skinka": "Chark", "i-salt": "Skafferi" });
     expect(missing).toEqual([]);
     // Sillsallad: 4 portions of a recipe for 4 is x1 (400 g); Julskinka: 5 portions of 10 is x0,5 (50 g sill, 1,5 kg skinka).
     const byLabel = Object.fromEntries(lines.map((line) => [line.label, line]));
@@ -97,6 +97,7 @@ describe("the occasion", () => {
     expect(byLabel["Salt"]!.amount).toBeNull();
     expect(lines.filter((line) => line.label === "Salt")).toHaveLength(1);
     expect(lines.some((line) => line.label === "en nypa dill")).toBe(true);
+    expect([byLabel["Sill"]!.category, byLabel["Skinka"]!.category, byLabel["Salt"]!.category]).toEqual(["Kött, fisk & chark", "Kött, fisk & chark", "Såser & smaksättare"]);
   });
 
   it("puts ticked lines last and names a recipe that is gone", () => {

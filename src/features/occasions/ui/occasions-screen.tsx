@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/button";
+import { CategoryHeader } from "@/components/category-header";
+import { CheckCircle } from "@/components/check-circle";
+import { ListGroup } from "@/components/list-group";
+import { ListRow } from "@/components/list-row";
+import { CATEGORIES, type Section } from "@/features/catalog";
 import { Chip, ChipRow } from "@/components/chip";
 import { FieldLabel, Input } from "@/components/field";
 import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon, UsersIcon } from "@/components/icons";
@@ -73,7 +78,20 @@ const serverApi: OccasionsApi = { load: loadOccasions, save: saveOccasionChange,
 /** How often another member's changes are fetched while the page is open. */
 const refreshMs = 10_000;
 
-export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { recipes: readonly ListRecipe[]; names: Readonly<Record<string, string>>; initial: readonly Occasion[]; api?: OccasionsApi }) {
+export function OccasionsScreen({
+  recipes,
+  names,
+  sections = {},
+  initial,
+  api = serverApi,
+}: {
+  recipes: readonly ListRecipe[];
+  names: Readonly<Record<string, string>>;
+  /** The store section of each ingredient, for the categories of the shopping list. */
+  sections?: Readonly<Record<string, Section>>;
+  initial: readonly Occasion[];
+  api?: OccasionsApi;
+}) {
   const enabled = useOption("occasions");
   const [occasions, setOccasions] = useState<Occasion[]>([...initial]);
   const [loaded, setLoaded] = useState(false);
@@ -217,6 +235,7 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
         recipes={recipes}
         byId={byId}
         names={names}
+        sections={sections}
         today={today}
         onChange={update}
         onBack={() => setOpenId(null)}
@@ -438,6 +457,7 @@ function OccasionView({
   recipes,
   byId,
   names,
+  sections,
   today,
   onChange,
   onBack,
@@ -448,6 +468,7 @@ function OccasionView({
   recipes: readonly ListRecipe[];
   byId: ReadonlyMap<string, ListRecipe>;
   names: Readonly<Record<string, string>>;
+  sections: Readonly<Record<string, Section>>;
   today: string;
   onChange: (occasion: Occasion) => void;
   onBack: () => void;
@@ -590,7 +611,7 @@ function OccasionView({
         </>
       ) : null}
 
-      {view === "list" ? <ShoppingView occasion={occasion} byId={byId} names={names} onChange={onChange} /> : null}
+      {view === "list" ? <ShoppingView occasion={occasion} byId={byId} names={names} sections={sections} onChange={onChange} /> : null}
       {view === "cook" ? <CookView occasion={occasion} today={today} editable={editable && !paused} onChange={onChange} /> : null}
 
       <section className="flex flex-col gap-2 border-t border-hairline pt-4">
@@ -727,11 +748,46 @@ function RecipePicker({
   );
 }
 
-function ShoppingView({ occasion, byId, names, onChange }: { occasion: Occasion; byId: ReadonlyMap<string, ListRecipe>; names: Readonly<Record<string, string>>; onChange: (occasion: Occasion) => void }) {
-  const { lines, missing } = useMemo(() => shoppingList(occasion, byId, names), [occasion, byId, names]);
+function ShoppingView({
+  occasion,
+  byId,
+  names,
+  sections,
+  onChange,
+}: {
+  occasion: Occasion;
+  byId: ReadonlyMap<string, ListRecipe>;
+  names: Readonly<Record<string, string>>;
+  sections: Readonly<Record<string, Section>>;
+  onChange: (occasion: Occasion) => void;
+}) {
+  const { lines, missing } = useMemo(() => shoppingList(occasion, byId, names, sections), [occasion, byId, names, sections]);
   const left = lines.filter((line) => !line.checked).length;
+  // As in the household's shopping list: the lines left under their categories, the ticked ones last, in "I korgen".
+  const groups = CATEGORIES.flatMap((category) => {
+    const inCategory = lines.filter((line) => !line.checked && line.category === category);
+    return inCategory.length > 0 ? [{ category, lines: inCategory }] : [];
+  });
+  const inBasket = CATEGORIES.flatMap((category) => lines.filter((line) => line.checked && line.category === category));
+  const row = (line: (typeof lines)[number]) => (
+    <li key={line.key} data-testid="shopping-line" data-checked={line.checked}>
+      <ListRow
+        as="div"
+        title={line.label}
+        meta={line.from.join(", ")}
+        plain
+        oneLine
+        crossedOut={line.checked}
+        srStatus={line.checked ? "i korgen" : undefined}
+        leading={<CheckCircle checked={line.checked} onCheckedChange={() => onChange(toggleChecked(occasion, line.key))} label={line.amount ? `${line.label}, ${line.amount}` : line.label} />}
+        trailing={line.amount ? <span className={`pr-3 text-right text-[0.9375rem] leading-5 whitespace-nowrap ${line.checked ? "text-ink-3 line-through" : "text-ink-2"}`}>{line.amount}</span> : undefined}
+        onPress={() => onChange(toggleChecked(occasion, line.key))}
+        pressProps={{ "data-testid": "shopping-line-name" }}
+      />
+    </li>
+  );
   return (
-    <section className="flex flex-col gap-3" data-testid="occasion-shopping">
+    <section className="flex flex-col gap-4" data-testid="occasion-shopping">
       {lines.length > 0 ? (
         <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-pill bg-fill">
           <div className="h-full rounded-pill bg-accent transition-[width]" style={{ width: `${((lines.length - left) / lines.length) * 100}%` }} />
@@ -741,22 +797,24 @@ function ShoppingView({ occasion, byId, names, onChange }: { occasion: Occasion;
         {lines.length === 0 ? "Lägg till rätter så räknas inköpslistan ut för dina gäster." : `${left} av ${lines.length} kvar att köpa, för ${occasion.guests} gäster. Det här är bara det här bordet, inte veckans lista.`}
       </p>
       {missing.length > 0 ? <Notice role="status">Recepten finns inte längre: {missing.join(", ")}.</Notice> : null}
-      <ul className="flex flex-col rounded-lg bg-surface">
-        {lines.map((line) => (
-          <li key={line.key} className="border-t border-hairline first:border-t-0">
-            <button type="button" aria-pressed={line.checked} onClick={() => onChange(toggleChecked(occasion, line.key))} className="flex min-h-14 w-full items-center gap-3 py-1.5 pr-4 pl-4 text-left" data-testid="shopping-line">
-              <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${line.checked ? "border-accent bg-accent text-on-accent" : "border-border bg-surface text-transparent"}`}>
-                <CheckIcon size={16} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className={`truncate text-row-title ${line.checked ? "text-ink-3 line-through" : "text-ink"}`}>{line.label}</span>
-                <span className="truncate text-meta text-ink-2">{line.from.join(", ")}</span>
-              </span>
-              {line.amount ? <span className={`text-body whitespace-nowrap ${line.checked ? "text-ink-3" : "text-ink-2"}`}>{line.amount}</span> : null}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {groups.map(({ category, lines: inGroup }) => (
+        <div key={category} className="flex flex-col gap-2" data-testid="list-category">
+          <CategoryHeader id={`occ-cat-${category}`} category={category} count={inGroup.length} showCount={false} />
+          <ListGroup labelledBy={`occ-cat-${category}`} inset={56} className="@container">
+            {inGroup.map(row)}
+          </ListGroup>
+        </div>
+      ))}
+      {inBasket.length > 0 ? (
+        <div className="flex flex-col gap-2" data-testid="list-basket">
+          <h3 id="occ-basket" className="text-section-label text-ink-2">
+            I korgen ({inBasket.length})
+          </h3>
+          <ListGroup labelledBy="occ-basket" inset={56} className="@container">
+            {inBasket.map(row)}
+          </ListGroup>
+        </div>
+      ) : null}
       {occasion.checked.length > 0 ? (
         <Button variant="quiet" fullWidth onClick={() => onChange({ ...occasion, checked: [] })} data-testid="shopping-reset">
           Bocka av allt igen

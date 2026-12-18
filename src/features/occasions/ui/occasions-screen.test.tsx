@@ -32,7 +32,8 @@ function fakeServer(start: Occasion[] = []) {
   return { state, api };
 }
 let server = fakeServer();
-const Screen = ({ initial }: { initial?: Occasion[] }) => <OccasionsScreen recipes={recipes} names={names} initial={initial ?? server.state.list} api={server.api} />;
+const sections = { "i-sill": "Kött och fisk", "i-mjol": "Skafferi", "i-skinka": "Chark" } as const;
+const Screen = ({ initial }: { initial?: Occasion[] }) => <OccasionsScreen recipes={recipes} names={names} sections={sections} initial={initial ?? server.state.list} api={server.api} />;
 
 const recipes: ListRecipe[] = [
   { id: "r1", title: "Sillsallad", originalServings: 4, lines: [{ ingredientId: "i-sill", amount: 400, unit: "g", isVague: false, originalText: "400 g sill" }] },
@@ -86,8 +87,11 @@ describe("Högtider", () => {
     // 8 guests x 0,4 = 3 portions of a recipe for 4: 300 g sill.
     await u.click(within(view).getByTestId("occasion-tab-list"));
     expect(await screen.findByTestId("shopping-line")).toHaveTextContent("300 g");
-    await u.click(screen.getByTestId("shopping-line"));
-    expect(screen.getByTestId("shopping-line")).toHaveAttribute("aria-pressed", "true");
+    // As in the household's list: under the category of the ingredient.
+    expect(within(screen.getByTestId("list-category")).getByText("Kött, fisk & chark")).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: /Sill, 300 g/ }));
+    expect(screen.getByTestId("shopping-line")).toHaveAttribute("data-checked", "true");
+    expect(screen.getByTestId("list-basket")).toHaveTextContent("I korgen (1)");
     expect(screen.getByTestId("shopping-count")).toHaveTextContent("0 av 1");
     await u.click(screen.getByTestId("occasion-tab-cook"));
     expect(screen.getAllByTestId("cook-day")[0]).toHaveTextContent("Samma dag");
@@ -153,7 +157,7 @@ describe("shared with the household", () => {
     expect(added!.dishesAdd).toHaveLength(1);
 
     await u.click(within(view).getByTestId("occasion-tab-list"));
-    await u.click(await screen.findByTestId("shopping-line"));
+    await u.click(await screen.findByRole("checkbox", { name: /Sill/ }));
     await waitFor(() => expect(server.state.list[0]?.checked).toHaveLength(1));
     expect(server.state.changes.at(-1)).toMatchObject({ dishesAdd: [], checksAdd: [expect.any(String)] });
 

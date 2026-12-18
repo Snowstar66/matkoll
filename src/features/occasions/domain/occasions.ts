@@ -1,4 +1,4 @@
-import { formatQuantity, type Unit } from "@/features/catalog";
+import { type Category, displayCategory, formatQuantity, type Section, type Unit } from "@/features/catalog";
 import { factorText, scaleFactor } from "@/features/recipes";
 import type { DishKind } from "@/lib/dish-kind";
 
@@ -298,6 +298,8 @@ export type ListLine = {
   /** The dishes it is for. */
   from: string[];
   checked: boolean;
+  /** The category it is under in the list, as in the household's shopping list (Frukt & grönt, Mejeri & ägg, ...). */
+  category: Category;
 };
 
 const roundAmount = (amount: number) => Math.round(amount * 100) / 100;
@@ -307,8 +309,13 @@ const roundAmount = (amount: number) => Math.round(amount * 100) / 100;
  * ingredient in the same unit added together, a vague line ("salt efter smak") once. A line with no catalog ingredient is
  * kept as written, with how much it is scaled ("× 2"), since it cannot be added to another. Ticked lines last.
  */
-export function shoppingList(occasion: Occasion, recipes: ReadonlyMap<string, ListRecipe>, names: Readonly<Record<string, string>>): { lines: ListLine[]; missing: string[] } {
-  const sums = new Map<string, { label: string; amount: number | null; unit: Unit | null; from: Set<string> }>();
+export function shoppingList(
+  occasion: Occasion,
+  recipes: ReadonlyMap<string, ListRecipe>,
+  names: Readonly<Record<string, string>>,
+  sections: Readonly<Record<string, Section>> = {},
+): { lines: ListLine[]; missing: string[] } {
+  const sums = new Map<string, { label: string; amount: number | null; unit: Unit | null; from: Set<string>; section: Section }>();
   const loose: ListLine[] = [];
   const missing: string[] = [];
   for (const dish of occasion.dishes) {
@@ -321,13 +328,13 @@ export function shoppingList(occasion: Occasion, recipes: ReadonlyMap<string, Li
     for (const line of recipe.lines) {
       if (line.ingredientId === null) {
         const key = `t:${dish.id}:${line.originalText}`;
-        loose.push({ key, label: line.originalText, amount: factor === 1 ? null : factorText(factor), from: [dish.title], checked: occasion.checked.includes(key) });
+        loose.push({ key, label: line.originalText, amount: factor === 1 ? null : factorText(factor), from: [dish.title], checked: occasion.checked.includes(key), category: displayCategory("Övrigt", line.originalText) });
         continue;
       }
       const vague = line.isVague || line.amount === null;
       const unit = vague ? null : (line.unit ?? "st");
       const key = `i:${line.ingredientId}:${unit ?? "-"}`;
-      const have = sums.get(key) ?? { label: names[line.ingredientId] ?? line.originalText, amount: vague ? null : 0, unit, from: new Set<string>() };
+      const have = sums.get(key) ?? { label: names[line.ingredientId] ?? line.originalText, amount: vague ? null : 0, unit, from: new Set<string>(), section: sections[line.ingredientId] ?? ("Övrigt" as Section) };
       if (!vague && have.amount !== null) have.amount += (line.amount ?? 0) * factor;
       have.from.add(dish.title);
       sums.set(key, have);
@@ -340,6 +347,7 @@ export function shoppingList(occasion: Occasion, recipes: ReadonlyMap<string, Li
       amount: sum.amount === null ? null : formatQuantity(roundAmount(sum.amount), sum.unit ?? "st"),
       from: [...sum.from],
       checked: occasion.checked.includes(key),
+      category: displayCategory(sum.section, sum.label),
     })),
     ...loose,
   ];
