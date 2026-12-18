@@ -80,7 +80,7 @@ export function ChoiceRow({ id }: { id: ChoiceOptionId }) {
 }
 
 /** The rows of Planera veckan in the order they are shown; "previous" is the link Öppna tidigare matsedlar. */
-const planRows = ["weekAgent", "showHowOften", "oftenAfterWeeks", "showPreviousWeek", "previous", "showFit"] as const;
+const planRows = ["weekAgent", "showHowOften", "oftenAfterWeeks", "showPreviousWeek", "previous", "showFit", "occasions"] as const;
 
 /** Öppna tidigare matsedlar: always there, so the way to the earlier plans stays even with Visa tidigare vecka off. */
 function PreviousPlansRow() {
