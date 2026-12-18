@@ -554,13 +554,27 @@ function OccasionView({
           </section>
           {kind.courses.map((course) => (
             <section key={course} className="flex flex-col gap-2" aria-labelledby={`course-${course}`} data-testid={`course-${course}`}>
-              <h3 id={`course-${course}`} className="flex items-center gap-2 text-row-title font-semibold text-ink">
-                <span aria-hidden="true" className="text-[1.25rem]">
-                  {courses[course].emoji}
-                </span>
-                {courses[course].label}
-                <span aria-hidden="true" className="rounded-pill bg-fill px-2 py-0.5 text-badge font-semibold text-ink-2">{dishesOf(occasion, course).length}</span>
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 id={`course-${course}`} className="flex min-w-0 items-center gap-2 text-row-title font-semibold text-ink">
+                  <span aria-hidden="true" className="text-[1.25rem]">
+                    {courses[course].emoji}
+                  </span>
+                  {courses[course].label}
+                  <span aria-hidden="true" className="rounded-pill bg-fill px-2 py-0.5 text-badge font-semibold text-ink-2">{dishesOf(occasion, course).length}</span>
+                </h3>
+                {editable && !paused ? (
+                  <button
+                    type="button"
+                    aria-label={`Lägg till rätt: ${courses[course].label}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setPicking(course)}
+                    data-testid={`add-${course}`}
+                    className="flex size-tap shrink-0 items-center justify-center rounded-full text-accent"
+                  >
+                    <PlusIcon size={26} />
+                  </button>
+                ) : null}
+              </div>
               <ul className="flex flex-col rounded-lg bg-surface">
                 {dishesOf(occasion, course).map((dish) => (
                   <li key={dish.id} className="flex min-h-14 flex-col gap-1 border-t border-hairline px-4 py-2 first:border-t-0">
@@ -625,16 +639,10 @@ function OccasionView({
                 ) : null}
                 {dishesOf(occasion, course).length === 0 ? (
                   <li className="px-4 py-4 text-meta text-ink-3">
-                    {editable && !paused ? `Här kan ${courses[course].label.toLowerCase()} stå. Tryck på Lägg till rätt.` : "Inget här"}
+                    {editable && !paused ? `Här kan ${courses[course].label.toLowerCase()} stå. Tryck på + här ovanför.` : "Inget här"}
                   </li>
                 ) : null}
               </ul>
-              {editable && !paused ? (
-                <Button variant="secondary" fullWidth onClick={() => setPicking(course)} data-testid={`add-${course}`}>
-                  <PlusIcon size={20} />
-                  Lägg till rätt
-                </Button>
-              ) : null}
             </section>
           ))}
           {removed ? (
