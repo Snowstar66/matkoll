@@ -14,6 +14,7 @@ import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon, User
 import { Notice } from "@/components/notice";
 import { RecipeImage } from "@/components/recipe-image";
 import { Sheet } from "@/components/sheet";
+import { SwipeRow } from "@/components/swipe-row";
 import { errorMessages, type Result } from "@/lib/errors";
 import { useOption } from "@/lib/use-option";
 import { deleteOccasion, loadOccasions, saveOccasionChange } from "../actions/occasions";
@@ -51,6 +52,13 @@ import {
   statusLabels,
   suggestedDate,
   toggleChecked,
+  removedKeys,
+  restoreLines,
+  withOwnItem,
+  withoutLine,
+  withoutTicked,
+  hasTicks,
+  withoutTicks,
   todayText,
   untilText,
   withDish,
@@ -769,8 +777,16 @@ function ShoppingView({
     return inCategory.length > 0 ? [{ category, lines: inCategory }] : [];
   });
   const inBasket = CATEGORIES.flatMap((category) => lines.filter((line) => line.checked && line.category === category));
+  const [text, setText] = useState("");
+  const [removedNote, setRemovedNote] = useState<{ label: string; before: Occasion } | null>(null);
+  const hidden = removedKeys(occasion).size;
+  const take = (line: (typeof lines)[number]) => {
+    setRemovedNote({ label: line.label, before: occasion });
+    onChange(withoutLine(occasion, line.key));
+  };
   const row = (line: (typeof lines)[number]) => (
     <li key={line.key} data-testid="shopping-line" data-checked={line.checked}>
+      <SwipeRow actionLabel="Ta bort" actionName={`Svep bort ${line.label}`} onAction={() => take(line)}>
       <ListRow
         as="div"
         title={line.label}
@@ -784,10 +800,24 @@ function ShoppingView({
         onPress={() => onChange(toggleChecked(occasion, line.key))}
         pressProps={{ "data-testid": "shopping-line-name" }}
       />
+      </SwipeRow>
     </li>
   );
   return (
     <section className="flex flex-col gap-4" data-testid="occasion-shopping">
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onChange(withOwnItem(occasion, text));
+          setText("");
+        }}
+      >
+        <Input aria-label="Lägg till egen vara" placeholder="Lägg till egen vara, till exempel glögg" value={text} maxLength={60} onChange={(event) => setText(event.target.value)} data-testid="own-item-input" />
+        <Button type="submit" variant="compact-primary" disabled={text.trim() === ""} data-testid="own-item-add">
+          Lägg till
+        </Button>
+      </form>
       {lines.length > 0 ? (
         <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-pill bg-fill">
           <div className="h-full rounded-pill bg-accent transition-[width]" style={{ width: `${((lines.length - left) / lines.length) * 100}%` }} />
@@ -815,8 +845,44 @@ function ShoppingView({
           </ListGroup>
         </div>
       ) : null}
-      {occasion.checked.length > 0 ? (
-        <Button variant="quiet" fullWidth onClick={() => onChange({ ...occasion, checked: [] })} data-testid="shopping-reset">
+      {removedNote ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-mint px-4 py-2" role="status" data-testid="line-removed">
+          <span className="min-w-0 truncate text-body text-mint-ink">Tog bort {removedNote.label}.</span>
+          <Button
+            variant="compact"
+            onClick={() => {
+              onChange(removedNote.before);
+              setRemovedNote(null);
+            }}
+            data-testid="line-undo"
+          >
+            Ångra
+          </Button>
+        </div>
+      ) : null}
+      {inBasket.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <Button
+            variant="compact-primary"
+            fullWidth
+            onClick={() => {
+              setRemovedNote({ label: `${inBasket.length} varor i korgen`, before: occasion });
+              onChange(withoutTicked(occasion, inBasket.map((line) => line.key)));
+            }}
+            data-testid="shopping-done"
+          >
+            Klart med handlingen ({inBasket.length})
+          </Button>
+          <p className="text-meta text-ink-2">Tar bort det som ligger i korgen från listan. Ångra finns kvar en stund, och Visa borttagna tar tillbaka det.</p>
+        </div>
+      ) : null}
+      {hidden > 0 ? (
+        <Button variant="quiet" fullWidth onClick={() => onChange(restoreLines(occasion))} data-testid="shopping-restore">
+          Visa borttagna ({hidden})
+        </Button>
+      ) : null}
+      {hasTicks(occasion) ? (
+        <Button variant="quiet" fullWidth onClick={() => onChange(withoutTicks(occasion))} data-testid="shopping-reset">
           Bocka av allt igen
         </Button>
       ) : null}

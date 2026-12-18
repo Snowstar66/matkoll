@@ -249,3 +249,35 @@ describe("the archive", () => {
   });
 });
 
+describe("the shopping list works like the ordinary one", () => {
+  async function withSill(u: ReturnType<typeof userEvent.setup>) {
+    const view = await startJul(u);
+    await u.click(within(view).getByTestId("add-kallt"));
+    await u.click(within(await screen.findByTestId("picker-list")).getAllByRole("button")[0]!);
+    await u.click(screen.getByRole("button", { name: "Klar" }));
+    await u.click(within(view).getByTestId("occasion-tab-list"));
+  }
+
+  it("takes a line off, with Ångra, adds an own item, and clears the basket when the shopping is done", async () => {
+    const u = userEvent.setup();
+    await withSill(u);
+    await u.type(await screen.findByTestId("own-item-input"), "Glögg");
+    await u.click(screen.getByTestId("own-item-add"));
+    expect(await screen.findByText("Glögg")).toBeInTheDocument();
+    await waitFor(() => expect(server.state.list[0]?.checked.some((entry) => entry.endsWith(":Glögg"))).toBe(true));
+
+    await u.click(screen.getByRole("button", { name: "Svep bort Sill" }));
+    expect(screen.queryByRole("checkbox", { name: /Sill/ })).not.toBeInTheDocument();
+    await u.click(screen.getByTestId("line-undo"));
+    expect(await screen.findByRole("checkbox", { name: /Sill/ })).toBeInTheDocument();
+
+    await u.click(screen.getByRole("checkbox", { name: /Sill/ }));
+    await u.click(screen.getByRole("checkbox", { name: /Glögg/ }));
+    expect(screen.getByTestId("list-basket")).toHaveTextContent("I korgen (2)");
+    await u.click(screen.getByTestId("shopping-done"));
+    expect(screen.queryByTestId("list-basket")).not.toBeInTheDocument();
+    expect(screen.getByTestId("shopping-count")).toHaveTextContent(/Lägg till rätter/);
+    await u.click(screen.getByTestId("shopping-restore"));
+    expect(await screen.findByRole("checkbox", { name: /Sill/ })).toBeInTheDocument();
+  });
+});

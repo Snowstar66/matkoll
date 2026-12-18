@@ -300,6 +300,8 @@ export type ListLine = {
   checked: boolean;
   /** The category it is under in the list, as in the household's shopping list (Frukt & grönt, Mejeri & ägg, ...). */
   category: Category;
+  /** An item the household added itself, not one of the dishes'. */
+  own?: boolean;
 };
 
 const roundAmount = (amount: number) => Math.round(amount * 100) / 100;
@@ -351,9 +353,61 @@ export function shoppingList(
     })),
     ...loose,
   ];
-  lines.sort((a, b) => Number(a.checked) - Number(b.checked) || a.label.localeCompare(b.label, "sv"));
-  return { lines, missing };
+  const removed = removedKeys(occasion);
+  const shown = lines.filter((line) => !removed.has(line.key));
+  for (const item of ownItems(occasion)) {
+    const key = ownKey(item.id);
+    shown.push({ key, label: item.label, amount: null, from: ["Egen vara"], checked: occasion.checked.includes(key), category: displayCategory("Övrigt", item.label), own: true });
+  }
+  shown.sort((a, b) => Number(a.checked) - Number(b.checked) || a.label.localeCompare(b.label, "sv"));
+  return { lines: shown, missing };
 }
+
+// Own items and removed lines are kept among the ticked lines (occasion_check), as keys with a prefix, so they are shared by
+// the household and saved like a tick, with nothing more in the database: `own:<id>:<label>` is an item of the household's own,
+// `rm:<line key>` a line taken off the list. A ticked own item is `own:<id>` in the ticked lines.
+
+export const maxOwnItems = 100;
+export const maxOwnLabelChars = 60;
+
+export const ownKey = (id: string) => `own:${id}`;
+
+/** The items the household added to this list. */
+export function ownItems(occasion: Occasion): { id: string; label: string }[] {
+  return occasion.checked.flatMap((entry) => {
+    const match = /^own:([^:]+):(.+)$/.exec(entry);
+    return match ? [{ id: match[1]!, label: match[2]! }] : [];
+  });
+}
+
+/** The keys of the lines taken off the list. */
+export const removedKeys = (occasion: Occasion): Set<string> => new Set(occasion.checked.flatMap((entry) => (entry.startsWith("rm:") ? [entry.slice(3)] : [])));
+
+/** An own item added: its label as one short line (cut, single spaces); nothing for an empty one or when there are too many. */
+export function withOwnItem(occasion: Occasion, text: string): Occasion {
+  const label = [...text.replace(/\s+/g, " ").trim()].slice(0, maxOwnLabelChars).join("");
+  if (label === "" || ownItems(occasion).length >= maxOwnItems) return occasion;
+  return { ...occasion, checked: [...occasion.checked, `own:${newId()}:${label}`] };
+}
+
+/** A line taken off the list: an own item is removed altogether, a line from the dishes is hidden (it comes back with `restoreLines`). Its tick goes too. */
+export function withoutLine(occasion: Occasion, key: string): Occasion {
+  const own = key.startsWith("own:");
+  const checked = occasion.checked.filter((entry) => entry !== key && !(own && entry.startsWith(`${key}:`)));
+  return { ...occasion, checked: own ? checked : [...checked, `rm:${key}`] };
+}
+
+/** The lines that were ticked taken off the list (the shopping is done), as `withoutLine` each. */
+export const withoutTicked = (occasion: Occasion, keys: readonly string[]): Occasion => keys.reduce(withoutLine, occasion);
+
+/** What is ticked: every kept entry that is neither an own item nor a hidden line. */
+const isTick = (entry: string) => !entry.startsWith("rm:") && !/^own:[^:]+:.+/.test(entry);
+export const hasTicks = (occasion: Occasion) => occasion.checked.some(isTick);
+/** Nothing ticked any more; own items and hidden lines stay. */
+export const withoutTicks = (occasion: Occasion): Occasion => ({ ...occasion, checked: occasion.checked.filter((entry) => !isTick(entry)) });
+
+/** Every hidden line back on the list. */
+export const restoreLines = (occasion: Occasion): Occasion => ({ ...occasion, checked: occasion.checked.filter((entry) => !entry.startsWith("rm:")) });
 
 export const toggleChecked = (occasion: Occasion, key: string): Occasion => ({
   ...occasion,
