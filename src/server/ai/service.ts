@@ -785,6 +785,9 @@ export const inputLimits = {
   maxImageBytes,
   imageMediaTypes,
   maxOutputTokens: 3_000,
+  /** A recipe from several photos is longer: this much more answer for each page after the first, at most `maxOutputTokensAllPages`. */
+  maxOutputTokensPerExtraPage: 1_500,
+  maxOutputTokensAllPages: 9_000,
   /**
    * suggestDishes (src/lib/suggest-input.ts): the pantry as at most 4 000
    * characters of lines (about 1 300 tokens), and the answer, so prompt,
@@ -1320,7 +1323,7 @@ export function createModelAiService(
           schema: parseRecipeAnswer,
           system: prompts.parseRecipe,
           messages: [{ role: "user", content: parseRecipeContent(input) }],
-          maxOutputTokens: inputLimits.maxOutputTokens,
+          maxOutputTokens: recipeOutputTokens(recipePages(input).length),
         },
         signal,
         limits,
@@ -2356,6 +2359,12 @@ export function suggestDishesContent(input: SuggestDishesInput): string {
     parts.push("Påminnelse: använd bara varor från lagret, och högst två varor som inte finns där, utöver salt, peppar, olja och vatten.");
   }
   return parts.join("\n\n");
+}
+
+/** The answer a recipe may take: 3 000 tokens, and more for each extra page (a cut-off answer is invalid and fails the import). */
+export function recipeOutputTokens(pages: number): number {
+  const extra = Math.max(0, pages - 1) * inputLimits.maxOutputTokensPerExtraPage;
+  return Math.min(inputLimits.maxOutputTokens + extra, inputLimits.maxOutputTokensAllPages);
 }
 
 function parseRecipeContent(input: ParseRecipeInput) {

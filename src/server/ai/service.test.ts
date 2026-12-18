@@ -14,6 +14,7 @@ import {
   thingSearchTermsText,
   createAiService,
   createModelAiService,
+  recipeOutputTokens,
   inputLimits,
   ideasModel,
   isValidSuggestDishesInput,
@@ -111,6 +112,11 @@ describe("parseRecipe on a model", () => {
       "Foto 3 av 3 av samma recept:",
     ]);
     expect(parts.filter((part) => part.type === "file")).toHaveLength(3);
+    // Four pages get a longer answer than one: a long recipe is not cut off.
+    expect(model.doGenerateCalls[0].maxOutputTokens).toBe(recipeOutputTokens(3));
+    expect(recipeOutputTokens(1)).toBe(inputLimits.maxOutputTokens);
+    expect(recipeOutputTokens(4)).toBeGreaterThan(recipeOutputTokens(1));
+    expect(recipeOutputTokens(maxRecipePages)).toBeLessThanOrEqual(inputLimits.maxOutputTokensAllPages);
     expect(prompts.parseRecipe).toContain("Flera foton av samma recept");
     expect(prompts.parseRecipe).toContain("överlappa");
   });
