@@ -43,6 +43,7 @@ type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title:
 /** At most this many photos are read at once from the album. */
 const maxPhotosAtOnce = 5;
 
+const tabs: readonly Tab[] = ["start", "photo", "cards", "table", "phrases"];
 const tabLabels: Record<Tab, string> = { start: "Start", photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
@@ -122,12 +123,12 @@ export function WordsScreen() {
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const urlsRef = useRef<string[]>([]);
-  const [tab, setTab] = useState<Tab>("start");
+  const [tab, setTabState] = useState<Tab>("start");
   const [language, setLanguage] = useState<WordLanguage>("es");
   const [store, setStore] = useState<CardStore | null>(null);
   const [cards, setCards] = useState<WordCard[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [practice, setPractice] = useState<WordRow[] | null>(null);
+  const [openId, setOpenIdState] = useState<string | null>(null);
+  const [practice, setPracticeState] = useState<WordRow[] | null>(null);
   const [extras, setExtras] = useState<Phrase[]>([]);
   const [stars, setStars] = useState<Set<string>>(new Set());
   const [readings, setReadings] = useState<Reading[]>([]);
@@ -159,6 +160,21 @@ export function WordsScreen() {
       cancelled = true;
     };
   }, []);
+  // Where in Språkträning we are (the tab, an open card) is in the address (?vy=kort&kort=…), and every step is a step in
+  // the browser's history, so "Tillbaka" goes one step back inside Språkträning, to Start, before it leaves it.
+  useEffect(() => {
+    const read = () => {
+      const params = new URLSearchParams(window.location.search);
+      const wanted = params.get("vy");
+      setTabState(tabs.includes(wanted as Tab) ? (wanted as Tab) : "start");
+      setOpenIdState(params.get("kort"));
+      // A practice cannot be rebuilt from the address, so stepping back to or from one leaves it.
+      setPracticeState(null);
+    };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
   useEffect(
     () => () => {
       request.current?.abort();
@@ -181,6 +197,28 @@ export function WordsScreen() {
       </Notice>
     );
   }
+
+  /** Moves to another view of Språkträning: the state, and a step in the history (or a replacement of the step, for Föregående/Nästa). */
+  function go(next: { tab?: Tab; card?: string | null; practice?: WordRow[] | null }, mode: "push" | "replace" = "push") {
+    const nextTab = next.tab ?? tab;
+    const nextCard = next.card !== undefined ? next.card : openId;
+    const nextPractice = next.practice !== undefined ? next.practice : practice;
+    if (nextTab === tab && nextCard === openId && nextPractice === practice) return;
+    setTabState(nextTab);
+    setOpenIdState(nextCard);
+    setPracticeState(nextPractice);
+    const params = new URLSearchParams();
+    if (nextTab !== "start") params.set("vy", nextTab);
+    if (nextCard) params.set("kort", nextCard);
+    if (nextPractice) params.set("ova", "1");
+    const query = params.toString();
+    const url = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+    if (mode === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }
+  const setTab = (next: Tab) => go({ tab: next, card: next === "cards" ? openId : null });
+  const setOpenId = (id: string | null) => go({ card: id });
+  const setPractice = (rows: WordRow[] | null) => go({ practice: rows });
 
   const wordCount = allRows(cards, language).length;
   const items = allItems(extras);
@@ -325,10 +363,7 @@ export function WordsScreen() {
             aria-selected={tab === entry}
             selected={tab === entry}
             count={entry === "cards" ? cards.length : entry === "table" ? wordCount : undefined}
-            onClick={() => {
-              setTab(entry);
-              if (entry !== "cards") setOpenId(null);
-            }}
+            onClick={() => go({ tab: entry, card: null })}
             data-testid={`words-tab-${entry}`}
           >
             {tabLabels[entry]}
@@ -411,8 +446,7 @@ export function WordsScreen() {
                   onSave={() => void saveCard(reading, 0)}
                   persistent={store?.persistent ?? true}
                   onShowCard={() => {
-                    setOpenId(reading.savedId);
-                    setTab("cards");
+                    go({ tab: "cards", card: reading.savedId });
                   }}
                 />
               ))
@@ -429,8 +463,8 @@ export function WordsScreen() {
             language={language}
             onLanguage={chooseLanguage}
             position={{ index: openIndex, total: cards.length }}
-            onPrev={openIndex > 0 ? () => setOpenId(cards[openIndex - 1]!.id) : null}
-            onNext={openIndex < cards.length - 1 ? () => setOpenId(cards[openIndex + 1]!.id) : null}
+            onPrev={openIndex > 0 ? () => go({ card: cards[openIndex - 1]!.id }, "replace") : null}
+            onNext={openIndex < cards.length - 1 ? () => go({ card: cards[openIndex + 1]!.id }, "replace") : null}
             onBack={() => setOpenId(null)}
             onChanged={(next) => setCards((current) => current.map((card) => (card.id === next.id ? next : card)))}
             onDeleted={(id) => {

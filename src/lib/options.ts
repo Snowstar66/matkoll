@@ -96,6 +96,13 @@ export const options = [
     defaultOn: false,
   },
   {
+    id: "occasions",
+    group: "plan",
+    label: "Högtider",
+    hint: "Planera ett julbord, påskbord eller midsommar för sig, utan veckodagar: pausa och fortsätt, egen inköpslista och lagningslista. Sparas på den här enheten",
+    defaultOn: false,
+  },
+  {
     id: "showPreviousWeek",
     group: "plan",
     label: "Visa tidigare vecka",

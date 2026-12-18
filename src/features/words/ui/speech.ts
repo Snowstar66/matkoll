@@ -45,8 +45,16 @@ export function warmVoices(): () => void {
   return () => synth.removeEventListener?.("voiceschanged", ask);
 }
 
-/** Reads `text` aloud in `language`; whatever was being read is stopped first. Says so (speechProblem) when it cannot. */
-export function speak(text: string, language: WordLanguage) {
+/** How long a reading may take to start before it is called silent. */
+export const startWaitMs = 2000;
+let watchdog: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Reads `text` aloud in `language`; whatever was being read is stopped first. Says so (speechProblem) when it cannot. A
+ * reading that has not started after startWaitMs (some phones accept a voice and say nothing) is tried once more with
+ * the language only and no chosen voice, and if that is silent too, the person is told to check the volume.
+ */
+export function speak(text: string, language: WordLanguage, withVoice = true) {
   if (!speechAvailable()) return;
   try {
     const synth = window.speechSynthesis;
@@ -61,9 +69,18 @@ export function speak(text: string, language: WordLanguage) {
     setProblem(null);
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = voiceTags[language];
-    if (voice) utterance.voice = voice as SpeechSynthesisVoice;
+    if (voice && withVoice) utterance.voice = voice as SpeechSynthesisVoice;
     utterance.rate = 0.9;
+    clearTimeout(watchdog);
+    utterance.onstart = () => clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (held !== utterance) return;
+      synth.cancel();
+      if (voice && withVoice) speak(text, language, false);
+      else setProblem("Ingen uppläsning startade. Kontrollera att ljudet är på, att mediavolymen är uppe och att telefonen inte är på ljudlöst.");
+    }, startWaitMs);
     utterance.onerror = (event) => {
+      clearTimeout(watchdog);
       // Stopping one reading to start the next is no error.
       if (event.error !== "canceled" && event.error !== "interrupted") setProblem("Det gick inte att läsa upp. Kontrollera ljudet och försök igen.");
     };
@@ -90,6 +107,7 @@ export const holding = () => held !== null;
 /** For tests: forget the shared state. */
 export function resetSpeech() {
   clearTimeout(timer);
+  clearTimeout(watchdog);
   held = null;
   problem = null;
 }

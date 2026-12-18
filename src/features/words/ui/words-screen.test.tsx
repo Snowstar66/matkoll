@@ -26,6 +26,7 @@ const words = [
 ];
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/sprak");
   localStorage.clear();
   resetCardStore();
   saveOption("wordLearning", true);
@@ -600,5 +601,23 @@ describe("Fraser: how many, stars, and clearing", () => {
     expect(within(view).queryByText("¿A qué hora cierran?")).not.toBeInTheDocument();
     expect(within(view).queryByTestId("phrases-clear")).not.toBeInTheDocument();
     expect(within(view).getByText("¡Hola!")).toBeInTheDocument();
+  });
+});
+
+describe("Tillbaka", () => {
+  it("goes back to Start from a card, one step at a time, before it leaves Språkträning", async () => {
+    const u = userEvent.setup();
+    await keep("a", "Köket", "2026-12-17T10:00:00.000Z");
+    window.history.replaceState(null, "", "/sprak");
+    render(<WordsScreen />);
+    await u.click(await screen.findByTestId("words-tab-cards"));
+    await u.click(await screen.findByRole("button", { name: /Köket/ }));
+    expect(window.location.search).toContain("kort=a");
+    window.history.back();
+    await waitFor(() => expect(window.location.search).toBe("?vy=cards"));
+    expect(await screen.findByTestId("words-tabs")).toBeInTheDocument();
+    window.history.back();
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(await screen.findByTestId("words-start")).toBeInTheDocument();
   });
 });
