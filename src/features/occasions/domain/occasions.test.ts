@@ -135,3 +135,25 @@ describe("kept on the device", () => {
     expect(mended).toMatchObject({ name: "Julbordet", date: null, guests: 200, status: "planning", dishes: [], checked: ["a"] });
   });
 });
+
+describe("copyOccasion", () => {
+  it("is the same table a year later with new ids and nothing ticked, planned again", async () => {
+    const { copyOccasion } = await import("./occasions");
+    const dish = (title: string) => ({ id: title, recipeId: null, title, course: "kallt" as const, perGuest: 0.4, prepDays: 1 });
+    const source = { ...newOccasion({ type: "jul", date: "2026-12-24", guests: 10 }), status: "locked" as const, dishes: [dish("Sill"), dish("Skinka")], checked: ["i:x:g"] };
+    const copy = copyOccasion(source, "2026-12-26");
+    expect(copy).toMatchObject({ type: "jul", name: "Julbordet", guests: 10, date: "2027-12-24", status: "planning", checked: [] });
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.dishes.map((entry) => entry.title)).toEqual(["Sill", "Skinka"]);
+    expect(copy.dishes.every((entry, index) => entry.id !== source.dishes[index]!.id && entry.perGuest === 0.4 && entry.prepDays === 1)).toBe(true);
+    // The old one has not changed.
+    expect(source.dishes[0]!.id).toBe("Sill");
+  });
+
+  it("takes the feast's next day when the old one had none or a year later is past", async () => {
+    const { copyOccasion } = await import("./occasions");
+    expect(copyOccasion(newOccasion({ type: "midsommar", date: null, guests: 4 }), "2026-12-26").date).toBe("2027-06-25");
+    expect(copyOccasion(newOccasion({ type: "jul", date: "2020-12-24", guests: 4 }), "2026-12-26").date).toBe("2027-12-24");
+    expect(copyOccasion(newOccasion({ type: "egen", date: null, guests: 4 }), "2026-12-26").date).toBeNull();
+  });
+});
