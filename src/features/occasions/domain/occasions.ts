@@ -39,9 +39,12 @@ export const occasionKinds: readonly OccasionKind[] = [
 
 export const kindOf = (type: OccasionType): OccasionKind => occasionKinds.find((entry) => entry.id === type) ?? occasionKinds[occasionKinds.length - 1]!;
 
-export type OccasionStatus = "planning" | "paused" | "locked";
+export type OccasionStatus = "planning" | "paused" | "locked" | "archived";
 
-export const statusLabels: Record<OccasionStatus, string> = { planning: "Planeras", paused: "Pausad", locked: "Låst" };
+export const statusLabels: Record<OccasionStatus, string> = { planning: "Planeras", paused: "Pausad", locked: "Låst", archived: "Arkiverad" };
+
+/** Under way: planned or locked. A paused one is set aside for now and an archived one is done; neither is shown as under way. */
+export const isActive = (occasion: Pick<Occasion, "status">) => occasion.status === "planning" || occasion.status === "locked";
 
 /** One recipe on the table. The title is kept, so the list survives a recipe that is removed. */
 export type OccasionDish = {
@@ -222,7 +225,7 @@ export function copyOccasion(source: Occasion, today: string, now: Date = new Da
 }
 
 /** Open for change: planned or paused (a paused one is changed by taking it up again), never a locked one. */
-export const isEditable = (occasion: Occasion) => occasion.status !== "locked";
+export const isEditable = (occasion: Occasion) => occasion.status !== "locked" && occasion.status !== "archived";
 
 /** The recipe put on a part of the table, with that part's usual amount per guest. */
 export function withDish(occasion: Occasion, recipe: { id: string; title: string }, course: Course): Occasion {
@@ -385,7 +388,7 @@ export function readOccasion(value: unknown): Occasion | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
   if (typeof raw.id !== "string" || !isType(raw.type) || typeof raw.name !== "string") return null;
-  const status: OccasionStatus = raw.status === "paused" || raw.status === "locked" ? raw.status : "planning";
+  const status: OccasionStatus = raw.status === "paused" || raw.status === "locked" || raw.status === "archived" ? raw.status : "planning";
   return {
     id: raw.id,
     type: raw.type,

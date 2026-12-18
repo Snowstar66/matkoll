@@ -206,6 +206,8 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
   }
 
   const open = occasions.find((entry) => entry.id === openId) ?? null;
+  const underWay = occasions.filter((entry) => entry.status !== "archived");
+  const archived = occasions.filter((entry) => entry.status === "archived");
   if (open) {
     return (
       <>
@@ -240,8 +242,9 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
       {moved ? <Notice role="status">Högtiderna som låg på den här enheten har flyttats till hushållet.</Notice> : null}
       {problem ? <Notice role="alert">{problem}</Notice> : null}
       {occasions.length === 0 ? <p className="text-body text-ink-2">Du har ingen högtid än.</p> : null}
+      {occasions.length > 0 && underWay.length === 0 ? <p className="text-body text-ink-2">Inget pågår just nu. Starta en ny, eller ta fram en ur arkivet.</p> : null}
       <ul className="flex flex-col gap-3" data-testid="occasion-list">
-        {occasions.map((occasion) => (
+        {underWay.map((occasion) => (
           <li key={occasion.id}>
             <button type="button" onClick={() => setOpenId(occasion.id)} className={`${cardClasses} w-full text-left ${occasion.status === "paused" ? "opacity-70" : ""}`} data-testid="occasion-card">
               <span className="flex items-center gap-3">
@@ -264,6 +267,35 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
           </li>
         ))}
       </ul>
+      {archived.length > 0 ? (
+        <details className="flex flex-col gap-3" data-testid="occasion-archive">
+          <summary className="min-h-tap cursor-pointer py-2 text-row-title font-semibold text-ink-2">Arkiv ({archived.length})</summary>
+          <ul className="flex flex-col gap-3">
+            {archived.map((occasion) => (
+              <li key={occasion.id}>
+                <button type="button" onClick={() => setOpenId(occasion.id)} className={`${cardClasses} w-full text-left ${occasion.status === "paused" ? "opacity-70" : ""}`} data-testid="occasion-card">
+                  <span className="flex items-center gap-3">
+                    <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-mint text-[1.75rem]">
+                      {kindOf(occasion.type).emoji}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-row-title font-semibold text-ink">{occasion.name}</span>
+                        <span className="shrink-0 rounded-pill bg-fill px-2.5 py-0.5 text-meta font-semibold text-ink-2">{statusLabels[occasion.status]}</span>
+                      </span>
+                      <span className="text-meta text-ink-2">{occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"}</span>
+                      <span className="text-meta text-ink-2">
+                        {occasion.guests} gäster · {occasion.dishes.length} {occasion.dishes.length === 1 ? "rätt" : "rätter"}
+                      </span>
+                    </span>
+                  </span>
+                  <Growing occasion={occasion} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       <Button fullWidth onClick={() => setCreating(true)} disabled={occasions.length >= maxOccasions} data-testid="occasion-start">
         <PlusIcon size={22} />
         Starta en högtid
@@ -573,6 +605,14 @@ function OccasionView({
             </Button>
           </>
         ) : null}
+        {occasion.status === "archived" ? (
+          <>
+            <p className="text-meta text-ink-2">Arkiverad: ligger undan och syns inte i Matsedel. Allt finns kvar. Ta fram den igen, eller gör en kopia att planera nästa gång utifrån.</p>
+            <Button variant="secondary" fullWidth onClick={() => onChange({ ...occasion, status: "planning" })} data-testid="occasion-unarchive">
+              Ta fram igen
+            </Button>
+          </>
+        ) : null}
         {occasion.status === "locked" ? (
           <>
             <p className="text-meta text-ink-2">Låst: rätter och portioner ligger fast. Inköpslistan och lagningslistan finns kvar att bocka av.</p>
@@ -582,13 +622,18 @@ function OccasionView({
             </Button>
           </>
         ) : null}
+        {occasion.status !== "archived" ? (
+          <Button variant="secondary" fullWidth onClick={() => onChange({ ...occasion, status: "archived" })} data-testid="occasion-archive-it">
+            Klar: lägg i arkivet
+          </Button>
+        ) : null}
         <Button variant="secondary" fullWidth onClick={onCopy} data-testid="occasion-copy">
           Planera igen: gör en kopia
         </Button>
         <p className="text-meta text-ink-2">Samma rätter, gäster och mängder med ett nytt datum, och inget är bockat. Det här bordet ligger kvar som det är.</p>
         {asking ? (
           <div className="flex flex-col gap-2" data-testid="occasion-delete-ask">
-            <p className="text-body text-ink">Ta bort {occasion.name}? Receptten finns kvar.</p>
+            <p className="text-body text-ink">Ta bort {occasion.name} för gott? Recepten finns kvar, men planen försvinner. Vill du spara den till nästa gång, lägg den i arkivet i stället.</p>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="secondary" onClick={() => setAsking(false)}>
                 Behåll
