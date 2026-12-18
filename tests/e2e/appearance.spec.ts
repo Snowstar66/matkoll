@@ -54,8 +54,9 @@ test("Textstorlek and Fetare text set attributes on <html>, survive a reload, an
   const rootSize = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
   expect(await rootSize()).toBe("17px");
 
+  // Fetare text is on from the start.
+  await expect(html).toHaveAttribute("data-bold", "");
   await page.getByRole("radio", { name: "Större" }).click();
-  await page.getByRole("switch", { name: /Fetare text/ }).click();
   await expect(html).toHaveAttribute("data-text", "xl");
   await expect(html).toHaveAttribute("data-bold", "");
   expect(await rootSize()).toBe("17.5px");

@@ -1,8 +1,8 @@
 // Textstorlek and Fetare text (Inställningar → Utseende): per device, like the colour theme.
 // Kept in localStorage (wrapped, storage can be blocked) and applied as `data-text` ("s" | "xl")
-// and `data-bold` on <html>; the sizes and weights themselves live in globals.css. Standard and
-// "off" set nothing on <html>, so the default renders exactly as before. textBootScript() runs
-// before the first paint so a chosen size never flashes the standard one.
+// and `data-bold` on <html>; the sizes and weights themselves live in globals.css. Standard size sets
+// nothing on <html>. Fetare text is on unless the device has chosen it off ("0"), since it looks more like
+// other apps. textBootScript() runs before the first paint so a chosen size never flashes the standard one.
 
 export const textSizes = [
   { id: "s", label: "Mindre" },
@@ -17,7 +17,7 @@ export const textSizeStorageKey = "livskoll-text";
 export const boldStorageKey = "livskoll-bold";
 
 export type TextChoice = { size: TextSizeId; bold: boolean };
-export const defaultTextChoice: TextChoice = { size: defaultTextSize, bold: false };
+export const defaultTextChoice: TextChoice = { size: defaultTextSize, bold: true };
 
 export function isTextSizeId(value: unknown): value is TextSizeId {
   return textSizes.some((size) => size.id === value);
@@ -35,7 +35,7 @@ export function readTextChoice(): TextChoice {
   try {
     const store = storage();
     const size = store?.getItem(textSizeStorageKey);
-    return { size: isTextSizeId(size) ? size : defaultTextSize, bold: store?.getItem(boldStorageKey) === "1" };
+    return { size: isTextSizeId(size) ? size : defaultTextSize, bold: store?.getItem(boldStorageKey) !== "0" };
   } catch {
     return defaultTextChoice;
   }
@@ -56,8 +56,7 @@ export function saveTextChoice(choice: TextChoice): void {
     if (store) {
       if (choice.size === defaultTextSize) store.removeItem(textSizeStorageKey);
       else store.setItem(textSizeStorageKey, choice.size);
-      if (choice.bold) store.setItem(boldStorageKey, "1");
-      else store.removeItem(boldStorageKey);
+      store.setItem(boldStorageKey, choice.bold ? "1" : "0");
     }
   } catch {
     // Storage blocked: the choice holds until the page is closed.
@@ -71,6 +70,6 @@ export function textBootScript(): string {
   return (
     `try{var s=localStorage,t=s.getItem(${JSON.stringify(textSizeStorageKey)}),r=document.documentElement;` +
     `if(${ids}.indexOf(t)>-1)r.setAttribute("data-text",t);` +
-    `if(s.getItem(${JSON.stringify(boldStorageKey)})==="1")r.setAttribute("data-bold","")}catch(e){}`
+    `if(s.getItem(${JSON.stringify(boldStorageKey)})!=="0")r.setAttribute("data-bold","")}catch(e){}`
   );
 }

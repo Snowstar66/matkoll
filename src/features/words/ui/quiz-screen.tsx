@@ -183,7 +183,7 @@ export function QuizScreen({ sources, language, onLanguage, onPractice, onExit }
   if (!paperQuestions) {
     return (
       <div className="flex flex-col gap-4" data-testid="quiz-setup">
-        <p className="text-body text-ink-2">Ett prov som i skolan, på {languageLabels[language].toLowerCase()}. Du svarar, lämnar in och får det rättat med röda bockar och betyg. Inget sparas.</p>
+        <p className="text-body text-ink-2">Testa dina glosor på {languageLabels[language].toLowerCase()}. Du svarar, lämnar in och får rättningen och ett betyg direkt. Inget sparas.</p>
         <LanguageChips language={language} onChange={onLanguage} />
         <section className="flex flex-col gap-2">
           <h2 className="text-section-label text-ink-2">Vad ska provet handla om?</h2>

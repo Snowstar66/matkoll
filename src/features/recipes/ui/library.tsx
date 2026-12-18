@@ -20,6 +20,7 @@ import {
   filterByCategory,
   filterRecipes,
   nearlyCookable,
+  newRecipesFirst,
   choiceLineText,
   rankByOffers,
   sortRecipes,
@@ -160,6 +161,9 @@ function NutritionLoader<T>({ promise, onLoaded }: { promise: Promise<T | undefi
   return null;
 }
 
+/** When the app was opened, for "new" recipes (read once, not on every render; a recipe added later is newer still). */
+const openedAt = Date.now();
+
 export function Library({ recipes, pantryUnavailable, site, offers: offersNow, offersLater, onMenuIds, initialFilter, healthyIds: healthyPromise, kcal: kcalPromise, shared: sharedPromise, fits }: LibraryProps) {
   const router = useRouter();
   const [filter, setFilter] = useRecipeFilter();
@@ -293,7 +297,8 @@ export function Library({ recipes, pantryUnavailable, site, offers: offersNow, o
     const filtered = filterRecipes(sorted, pill, (recipe) => favorites[recipe.id] ?? recipe.isFavorite, (recipe) => healthySet.has(recipe.id));
     // Hushållets preferenser: in the usual order (newest first) what has an "Älskar" comes first and what has an "Undviker" or
     // may hold an allergen last, the rest as it was; a sort Pontus chose himself is left alone. No preferences, no change.
-    return fits && sort === "newest" ? rankByFit(filtered, (recipe) => fits[recipe.id] ?? []) : filtered;
+    // A recipe added in the last day stays on top, so one that was just imported is never put last by a preference.
+    return fits && sort === "newest" ? newRecipesFirst(filtered, rankByFit(filtered, (recipe) => fits[recipe.id] ?? []), openedAt) : filtered;
   }, [inCategory, filter, sort, statusUnavailable, favorites, offers?.tags, withHealthy, healthySet, fits, withKcal, kcalById]);
   // "<500 kcal": the recipes without a reliable figure come last under a divider, not hidden (same sort and category).
   const kcalMissing = useMemo(() => {
