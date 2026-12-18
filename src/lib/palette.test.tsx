@@ -141,6 +141,7 @@ describe("Färgstyrka and Färg i ytorna (the tuning of Egen)", () => {
     localStorage.setItem("livskoll-hue", "300");
     localStorage.setItem("livskoll-strength", "70");
     localStorage.setItem("livskoll-soft", "150");
+    // eslint-disable-next-line no-new-func -- the boot script is plain text for <head>; run it as the browser would
     new Function(paletteBootScript())();
     expect(document.documentElement.style.getPropertyValue("--chroma")).toBe("0.7");
     expect(document.documentElement.style.getPropertyValue("--soft")).toBe("1.5");
