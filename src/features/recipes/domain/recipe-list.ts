@@ -285,6 +285,23 @@ export function filterByCategory<T extends { categories?: readonly RecipeCategor
   return category === null ? [...recipes] : recipes.filter((recipe) => recipe.categories?.includes(category));
 }
 
+/** How long a new recipe stays at the top of "Senaste", whatever the household's preferences say. */
+export const newRecipeHours = 24;
+
+/**
+ * `ranked` (the library after the preferences have put "Älskar" first and "Undviker" last) with the recipes added in the last
+ * `newRecipeHours` hours first, in the order of `newest` (the library newest first). A recipe that was just imported is always
+ * found at the top; the rest keeps the order the preferences gave.
+ */
+export function newRecipesFirst<T extends { id: string; createdAt: string }>(newest: readonly T[], ranked: readonly T[], now: number): T[] {
+  const since = now - newRecipeHours * 60 * 60 * 1000;
+  const isNew = (recipe: T) => Date.parse(recipe.createdAt) >= since;
+  const fresh = newest.filter(isNew);
+  if (fresh.length === 0) return [...ranked];
+  const freshIds = new Set(fresh.map((recipe) => recipe.id));
+  return [...fresh, ...ranked.filter((recipe) => !freshIds.has(recipe.id))];
+}
+
 /** How the library is ordered (Story 1.16); the first is the default. */
 export const RECIPE_SORTS = ["newest", "fastest", "mostHome", "alphabetical"] as const;
 export type RecipeSort = (typeof RECIPE_SORTS)[number];

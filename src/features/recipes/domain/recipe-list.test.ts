@@ -7,6 +7,7 @@ import { choiceLineText,
   filterRecipes,
   kcalLeadText,
   nearlyCookable,
+  newRecipesFirst,
   parseRecipeFilter,
   parseRecipeSort,
   parseRecipeView,
@@ -364,5 +365,28 @@ describe("choiceLineText", () => {
     expect(choiceLineText("favorites", null)).toBe("Favoriter");
     expect(choiceLineText("all", "Vegetariskt")).toBe("Vegetariskt");
     expect(choiceLineText("kcal", "Vegetariskt")).toBe("Under 500 kcal per portion · Vegetariskt");
+  });
+});
+
+describe("newRecipesFirst", () => {
+  const now = Date.parse("2026-12-18T12:00:00Z");
+  const recipe = (id: string, createdAt: string) => ({ id, createdAt });
+  const newest = [recipe("new", "2026-12-18T10:00:00Z"), recipe("a", "2026-12-10T10:00:00Z"), recipe("b", "2026-12-01T10:00:00Z")];
+
+  it("puts a recipe from the last day first, even when the preferences ranked it last", () => {
+    const ranked = [newest[1]!, newest[2]!, newest[0]!];
+    expect(newRecipesFirst(newest, ranked, now).map((r) => r.id)).toEqual(["new", "a", "b"]);
+  });
+
+  it("leaves the preference order alone when nothing is new", () => {
+    const older = newest.slice(1);
+    const ranked = [older[1]!, older[0]!];
+    expect(newRecipesFirst(older, ranked, now).map((r) => r.id)).toEqual(["b", "a"]);
+  });
+
+  it("does not count a recipe older than a day as new", () => {
+    expect(newRecipesFirst([recipe("x", "2026-12-17T11:00:00Z")], [recipe("x", "2026-12-17T11:00:00Z")], now)).toHaveLength(1);
+    const ranked = [recipe("y", "2026-12-16T00:00:00Z"), recipe("x", "2026-12-17T11:00:00Z")];
+    expect(newRecipesFirst([ranked[1]!, ranked[0]!], ranked, now).map((r) => r.id)).toEqual(["y", "x"]);
   });
 });
