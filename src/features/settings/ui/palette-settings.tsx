@@ -8,8 +8,15 @@ import { cx } from "@/components/cx";
 import { DishArt } from "@/components/dish-art";
 import {
   clampHue,
+  clampTo,
   defaultHue,
   defaultPalette,
+  defaultTuning,
+  type PaletteTuning,
+  readTuning,
+  saveTuning,
+  softRange,
+  strengthRange,
   type PaletteChoice,
   type PaletteId,
   palettes,
@@ -26,6 +33,14 @@ import {
 const listeners = new Set<() => void>();
 const serverChoice: PaletteChoice = { palette: defaultPalette, hue: defaultHue };
 let cached: PaletteChoice | null = null;
+let cachedTuning: PaletteTuning | null = null;
+
+function readTuned(): PaletteTuning {
+  const next = readTuning();
+  if (cachedTuning && cachedTuning.strength === next.strength && cachedTuning.soft === next.soft) return cachedTuning;
+  cachedTuning = next;
+  return next;
+}
 
 function read(): PaletteChoice {
   const next = readPalette();
@@ -36,6 +51,7 @@ function read(): PaletteChoice {
 
 function changed() {
   cached = null;
+  cachedTuning = null;
   for (const listener of listeners) listener();
 }
 
@@ -55,7 +71,13 @@ function choose(choice: PaletteChoice) {
 
 export function PaletteSettings() {
   const choice = useSyncExternalStore(subscribe, read, () => serverChoice);
+  const tuning = useSyncExternalStore(subscribe, readTuned, () => defaultTuning);
   const isDefault = choice.palette === defaultPalette;
+
+  function tune(next: Partial<PaletteTuning>) {
+    saveTuning({ ...tuning, ...next });
+    changed();
+  }
 
   function pick(palette: PaletteId) {
     choose({ palette, hue: choice.hue });
@@ -116,6 +138,34 @@ export function PaletteSettings() {
               onChange={(event) => choose({ palette: "custom", hue: clampHue(event.target.value) })}
               className="hue-slider"
             />
+            <label htmlFor="palette-strength" className="mt-2 text-control text-ink">
+              Färgstyrka
+            </label>
+            <input
+              id="palette-strength"
+              type="range"
+              min={strengthRange.min}
+              max={strengthRange.max}
+              step={5}
+              value={tuning.strength}
+              onChange={(event) => tune({ strength: clampTo(event.target.value, strengthRange, tuning.strength) })}
+              className="tune-slider"
+            />
+            <p className="text-meta text-ink-2">Lägre ger dämpade, mjukare färger. Högre ger klarare färger.</p>
+            <label htmlFor="palette-soft" className="mt-2 text-control text-ink">
+              Färg i ytorna
+            </label>
+            <input
+              id="palette-soft"
+              type="range"
+              min={softRange.min}
+              max={softRange.max}
+              step={10}
+              value={tuning.soft}
+              onChange={(event) => tune({ soft: clampTo(event.target.value, softRange, tuning.soft) })}
+              className="tune-slider"
+            />
+            <p className="text-meta text-ink-2">Mer färg i de mjuka bakgrunderna ger pastell. Noll ger gråa ytor.</p>
           </div>
         ) : null}
       </div>
