@@ -94,4 +94,35 @@ describe("Prov", () => {
     await u.click(screen.getByTestId("quiz-start"));
     expect(screen.getByTestId("quiz-name")).toHaveTextContent("Pontus");
   });
+
+  it("marks what is right with an R and what is wrong with a tick, in the margin", async () => {
+    const u = userEvent.setup();
+    show();
+    await u.click(screen.getByTestId("quiz-start"));
+    const first = screen.getAllByTestId("quiz-question")[0]!;
+    const wanted = rows.find((entry) => (first.textContent ?? "").includes(entry.swedish))!.word;
+    await u.click(within(first).getAllByTestId("quiz-option").find((option) => option.textContent?.includes(wanted))!);
+    await u.click(screen.getByTestId("quiz-handin"));
+    const results = screen.getAllByTestId("quiz-result");
+    expect(within(results[0]!).getByRole("img", { name: "Rätt" })).toHaveTextContent("R");
+    expect(within(results[1]!).getByRole("img", { name: "Fel" })).toBeInTheDocument();
+  });
+
+  it("shares the result with the share sheet, or copies it when there is none", async () => {
+    const u = userEvent.setup();
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    show();
+    await u.click(screen.getByTestId("quiz-start"));
+    await u.click(screen.getByTestId("quiz-handin"));
+    await u.click(screen.getByTestId("quiz-share"));
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("0/4") }));
+
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await u.click(screen.getByTestId("quiz-share"));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Prov i spanska"));
+    expect(await screen.findByTestId("quiz-shared")).toHaveTextContent("kopierat");
+  });
 });

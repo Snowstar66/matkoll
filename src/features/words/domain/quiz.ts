@@ -98,6 +98,18 @@ export function markQuiz(questions: readonly Question[], answers: readonly Answe
   return { score, total, percent, results, ...gradeOf(percent) };
 }
 
+/**
+ * The result as a message to send to someone: the subject, the score, the grade and stars, and a row of squares, a green one
+ * for each right answer and a red one for each wrong (like a Wordle). Nothing of the words themselves.
+ */
+export function shareText(marked: Marked, input: { languageLabel: string; levelLabel: string }): string {
+  const stars = "★".repeat(marked.stars) + "☆".repeat(3 - marked.stars);
+  const squares = marked.results.map((result) => (result.right ? "🟩" : "🟥")).join("");
+  return `Prov i ${input.languageLabel.toLowerCase()} (${input.levelLabel.toLowerCase()}): ${marked.score}/${marked.total}, ${marked.grade} ${stars}
+${squares}
+Gjort i Livskoll Språkträning`;
+}
+
 /** The rows of the questions that were wrong, to practise them. */
 export const missedKeys = (marked: Marked) => marked.results.filter((result) => !result.right).map((result) => result.question.rowKey);
 

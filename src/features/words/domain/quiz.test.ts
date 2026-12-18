@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WordRow } from "./cards";
-import { buildQuiz, markQuiz, missedKeys, questionCount } from "./quiz";
+import { buildQuiz, markQuiz, missedKeys, questionCount, shareText } from "./quiz";
 
 const row = (swedish: string, word: string, phrase = false): WordRow => ({ key: `es:${swedish}`, cardId: "c", cardTitle: "Köket", language: "es", word, swedish, box: null, hasPhoto: false, phrase });
 const rows = [row("vatten", "el agua"), row("bord", "la mesa"), row("stol", "la silla"), row("fönster", "la ventana"), row("dörr", "la puerta"), row("lampa", "la lámpara")];
@@ -64,5 +64,16 @@ describe("markQuiz", () => {
   it("sets the grades at 90, 75 and 50 percent", () => {
     const make = (right: number) => markQuiz(quiz, quiz.map((question, index) => (index < right ? question.correct : null)));
     expect([make(6).grade, make(5).grade, make(3).grade, make(2).grade]).toEqual(["MVG", "VG", "G", "IG"]);
+  });
+});
+
+describe("shareText", () => {
+  it("says the subject, the score, the grade and stars and a row of squares, and nothing of the words", () => {
+    const quiz = buildQuiz(rows, { size: 10, level: "easy" }, seeded(2));
+    const marked = markQuiz(quiz, quiz.map((question, index) => (index < 5 ? question.correct : null)));
+    const text = shareText(marked, { languageLabel: "Spanska", levelLabel: "Lätt" });
+    expect(text).toContain("Prov i spanska (lätt): 5/6, VG ★★☆");
+    expect(text).toContain("🟩🟩🟩🟩🟩🟥");
+    for (const entry of rows) expect(text).not.toContain(entry.word);
   });
 });
