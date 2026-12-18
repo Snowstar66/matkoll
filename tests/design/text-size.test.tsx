@@ -17,7 +17,8 @@ describe("Textstorlek and Fetare text", () => {
     applyTextChoice(defaultTextChoice, root);
     expect(root.hasAttribute("data-text")).toBe(false);
     expect(root.hasAttribute("data-bold")).toBe(true);
-    applyTextChoice({ size: "xl", bold: false }, root);
+    applyTextChoice({ size: "xl", bold: false, colorIcons: true }, root);
+    expect(root.getAttribute("data-icons")).toBe("color");
     expect(root.getAttribute("data-text")).toBe("xl");
     expect(root.hasAttribute("data-bold")).toBe(false);
     applyTextChoice(defaultTextChoice, root);
@@ -48,6 +49,15 @@ describe("Textstorlek and Fetare text", () => {
     expect(base).toContain("--tab-label-size: 11px;");
     expect(base).not.toMatch(/html\s*\{[^}]*font-size/);
     const selectors = [...feature.matchAll(/^(html\[[^{]*)\{/gm)].map((m) => m[1].trim());
-    expect(selectors).toEqual(['html[data-text="s"]', 'html[data-text="xl"]', "html[data-bold]"]);
+    expect(selectors).toEqual([
+      'html[data-text="s"]',
+      'html[data-text="xl"]',
+      "html[data-bold]",
+      // Färgglada ikoner: the colour of the menu icons, behind html[data-icons].
+      'html[data-icons="color"] [data-icon-tone="mint"]',
+      'html[data-icons="color"] [data-icon-tone="sky"]',
+      'html[data-icons="color"] [data-icon-tone="sand"]',
+      'html[data-icons="color"] [data-icon-tone="warm"]',
+    ]);
   });
 });

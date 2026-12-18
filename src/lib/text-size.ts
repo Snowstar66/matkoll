@@ -15,8 +15,10 @@ export type TextSizeId = (typeof textSizes)[number]["id"];
 export const defaultTextSize: TextSizeId = "standard";
 export const textSizeStorageKey = "livskoll-text";
 export const boldStorageKey = "livskoll-bold";
+export const iconsStorageKey = "livskoll-icons";
 
-export type TextChoice = { size: TextSizeId; bold: boolean };
+/** `colorIcons`: the icons of the menus in four colours (off unless chosen). */
+export type TextChoice = { size: TextSizeId; bold: boolean; colorIcons?: boolean };
 export const defaultTextChoice: TextChoice = { size: defaultTextSize, bold: true };
 
 export function isTextSizeId(value: unknown): value is TextSizeId {
@@ -35,7 +37,7 @@ export function readTextChoice(): TextChoice {
   try {
     const store = storage();
     const size = store?.getItem(textSizeStorageKey);
-    return { size: isTextSizeId(size) ? size : defaultTextSize, bold: store?.getItem(boldStorageKey) !== "0" };
+    return { size: isTextSizeId(size) ? size : defaultTextSize, bold: store?.getItem(boldStorageKey) !== "0", colorIcons: store?.getItem(iconsStorageKey) === "1" };
   } catch {
     return defaultTextChoice;
   }
@@ -47,6 +49,8 @@ export function applyTextChoice(choice: TextChoice, root: HTMLElement = document
   else root.setAttribute("data-text", choice.size);
   if (choice.bold) root.setAttribute("data-bold", "");
   else root.removeAttribute("data-bold");
+  if (choice.colorIcons) root.setAttribute("data-icons", "color");
+  else root.removeAttribute("data-icons");
 }
 
 /** Remembers the choice on this device and applies it at once. Never throws. */
@@ -57,6 +61,8 @@ export function saveTextChoice(choice: TextChoice): void {
       if (choice.size === defaultTextSize) store.removeItem(textSizeStorageKey);
       else store.setItem(textSizeStorageKey, choice.size);
       store.setItem(boldStorageKey, choice.bold ? "1" : "0");
+      if (choice.colorIcons) store.setItem(iconsStorageKey, "1");
+      else store.removeItem(iconsStorageKey);
     }
   } catch {
     // Storage blocked: the choice holds until the page is closed.
@@ -70,6 +76,7 @@ export function textBootScript(): string {
   return (
     `try{var s=localStorage,t=s.getItem(${JSON.stringify(textSizeStorageKey)}),r=document.documentElement;` +
     `if(${ids}.indexOf(t)>-1)r.setAttribute("data-text",t);` +
-    `if(s.getItem(${JSON.stringify(boldStorageKey)})!=="0")r.setAttribute("data-bold","")}catch(e){}`
+    `if(s.getItem(${JSON.stringify(boldStorageKey)})!=="0")r.setAttribute("data-bold","");` +
+    `if(s.getItem(${JSON.stringify(iconsStorageKey)})==="1")r.setAttribute("data-icons","color")}catch(e){}`
   );
 }

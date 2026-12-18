@@ -25,6 +25,9 @@ import {
   dishAdvice,
   keepsWell,
   spoilsFast,
+  fitsCourse,
+  kcalPerGuest,
+  suggestionScore,
 } from "./occasions";
 
 beforeEach(() => localStorage.clear());
@@ -240,5 +243,27 @@ describe("advice on the amounts", () => {
     expect(courseWarning(occasion, "varmt")).toBeNull();
     for (const title of ["Köttbullar", "Revbensspjäll", "Prinskorv"]) occasion = add(occasion, title, "varmt");
     expect(courseWarning(occasion, "varmt")).toContain("16 portioner för 8 gäster");
+  });
+});
+
+describe("suggestions and calories", () => {
+  it("scores a recipe by the feast and the part of the table", () => {
+    expect(fitsCourse("varmt", "Köttbullar med gräddsås")).toBe(true);
+    expect(fitsCourse("dessert", "Köttbullar")).toBe(false);
+    expect(suggestionScore("jul", "varmt", "Julskinka")).toBe(3);
+    expect(suggestionScore("jul", "dessert", "Julskinka")).toBe(2);
+    expect(suggestionScore("midsommar", "varmt", "Köttbullar")).toBe(1);
+    expect(suggestionScore("jul", "varmt", "Vegansk gryta")).toBe(1);
+    expect(suggestionScore("jul", null, "Bananbröd")).toBe(0);
+  });
+
+  it("adds up what each guest gets, and says how many dishes are left out", () => {
+    let occasion = newOccasion({ type: "jul", date: "2026-12-24", guests: 8 });
+    occasion = withDish(occasion, { id: "a", title: "Skinka" }, "varmt");
+    occasion = withDish(occasion, { id: "b", title: "Sill" }, "kallt");
+    occasion = withDish(occasion, { id: "c", title: "Eget" }, "dessert");
+    const result = kcalPerGuest(occasion, { a: 400, b: 300, c: null });
+    // varmt 0,5 × 400 + kallt 0,4 × 300 = 320
+    expect(result).toEqual({ kcal: 320, known: 2, missing: 1 });
   });
 });
