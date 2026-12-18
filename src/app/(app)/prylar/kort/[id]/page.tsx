@@ -10,6 +10,7 @@ import { cardViewMeta, cardViewTitle } from "@/features/things";
 import { getCardView, ThingsDataError } from "@/features/things/server";
 import { CardMenu } from "@/features/things/ui/card-menu";
 import { CardView } from "@/features/things/ui/card-view";
+import { UseCardInTraining } from "@/features/words/ui/use-card-in-training";
 import { errorMessages } from "@/lib/errors";
 
 export const metadata: Metadata = { title: "Förråd" };
@@ -72,7 +73,14 @@ async function CardContent({ params, searchParams }: Pick<PageProps<"/prylar/kor
         backInHistory
         action={
           card.status === "done" ? (
-            <CardMenu cardId={card.id} placeId={card.placeId} takenAt={card.takenAt} name={cardViewTitle(card)} roomHref={roomHref} />
+            <CardMenu
+              cardId={card.id}
+              placeId={card.placeId}
+              takenAt={card.takenAt}
+              name={cardViewTitle(card)}
+              roomHref={roomHref}
+              extra={<UseCardInTraining cardId={card.id} title={cardViewTitle(card)} photoUrl={`/api/things/photo/${card.id}`} things={card.things.map((thing) => ({ name: thing.name, box: thing.box }))} />}
+            />
           ) : undefined
         }
       />

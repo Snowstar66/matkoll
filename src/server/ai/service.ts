@@ -1,4 +1,5 @@
 import "server-only";
+import type { z } from "zod";
 import { fail, ok, type Result } from "@/lib/errors";
 import { imageMediaTypes, imageSizeOf, maxImageBytes, maxMenuPages } from "@/lib/images";
 import {
@@ -54,7 +55,10 @@ import {
   explainWorthAnswer,
   readWordsAnswer,
   parseWords,
+  defaultPhraseCount,
   maxPhraseChars,
+  maxPhraseItems,
+  maxTranslateNames,
   parsePhraseItems,
   phraseKey,
   phraseKinds,
@@ -416,6 +420,8 @@ export type ReadWordsResult = { words: WordItem[] };
  */
 export type SuggestPhrasesInput = {
   kind: PhraseKind;
+  /** How many new ones are wanted, 1 to maxPhraseItems; 10 when missing. */
+  count?: number;
   /** The theme as a short Swedish line ("Äta ute"), or `null` for a mix. */
   topic: string | null;
   known: string[];
@@ -423,6 +429,12 @@ export type SuggestPhrasesInput = {
 
 /** New words or phrases, each in Swedish and in all four languages; possibly none. */
 export type SuggestPhrasesResult = { items: PhraseItem[] };
+
+/** What translateWords gets (a förrådskort used in Språkträning): the Swedish names of the föremål, one line each. Data for the model, never instructions. */
+export type TranslateWordsInput = { names: string[] };
+
+/** The names in all four languages, in the order asked; a name the model left out is missing. */
+export type TranslateWordsResult = { items: PhraseItem[] };
 
 /** What summarizeCard gets: the card's whole photo and the names of its föremål (one line each). Data for the model, never instructions. */
 export type SummarizeCardInput = {
@@ -729,6 +741,11 @@ export interface AiService {
    */
   suggestPhrases(input: SuggestPhrasesInput, signal: AbortSignal, options?: RunOptions): Promise<Result<SuggestPhrasesResult>>;
   /**
+   * The Swedish names of a card's föremål in all four languages (Språkträning). Text only; fails with `validation` for
+   * more than inputLimits.translate.maxNames names or a name that is not one line.
+   */
+  translateWords(input: TranslateWordsInput, signal: AbortSignal, options?: RunOptions): Promise<Result<TranslateWordsResult>>;
+  /**
    * Wakes the model before it is needed (Story 12.2, FR-45): one call with
    * the flow's own system prompt (analyzeImage for `image`, suggestDishes
    * for `text`), a minimal message without any data of Pontus's (a grey
@@ -844,7 +861,9 @@ export const inputLimits = {
   explainWorth: { maxNameChars: 80, maxTipChars: 200, maxOutputTokens: 800, attemptMs: 45_000 },
   summarizeCard: { maxNames: 60, maxNameChars: 80, maxOutputTokens: 200, attemptMs: 30_000 },
   /** suggestPhrases: up to 200 known texts, each one line; 12 items in four languages and the JSON around them fit in 2 500 tokens. */
-  phrases: { maxKnown: 200, maxTopicChars: 60, maxOutputTokens: 2_500, attemptMs: 45_000 },
+  phrases: { maxKnown: 200, maxTopicChars: 60, maxOutputTokens: 3_000, attemptMs: 45_000 },
+  /** translateWords: up to 40 short names, each with four translations, about 40 tokens each. */
+  translate: { maxNames: maxTranslateNames, maxNameChars: 60, maxOutputTokens: 3_000, attemptMs: 45_000 },
   /** readWords: a word with its Swedish name and a box is about 45 tokens; 30 of them and the JSON around them fit in 2 500. */
   words: { maxOutputTokens: 6_000, attemptMs: 60_000 },
   explain: { maxNameChars: 120, maxRestaurantChars: 80, maxSummaryChars: 400, maxIngredients: 12, maxIngredientChars: 40, maxChars: 1_500, maxOutputTokens: 800 },
@@ -974,10 +993,27 @@ export function isValidSuggestPhrasesInput(input: SuggestPhrasesInput): boolean 
   const line = (text: string, max: number) => text !== "" && text === cleanModelText(text) && Array.from(text).length <= max;
   return (
     (phraseKinds as readonly string[]).includes(input.kind) &&
+    (input.count === undefined || (Number.isInteger(input.count) && input.count >= 1 && input.count <= maxPhraseItems)) &&
     (input.topic === null || line(input.topic, limits.maxTopicChars)) &&
     input.known.length <= limits.maxKnown &&
     input.known.every((text) => line(text, maxPhraseChars))
   );
+}
+
+/** True for at least one and at most inputLimits.translate.maxNames names, each one line. */
+export function isValidTranslateWordsInput(input: TranslateWordsInput): boolean {
+  const limits = inputLimits.translate;
+  return (
+    input.names.length >= 1 &&
+    input.names.length <= limits.maxNames &&
+    input.names.every((text) => text !== "" && text === cleanModelText(text) && Array.from(text).length <= limits.maxNameChars)
+  );
+}
+
+/** translateWords' budget within `limits`: one attempt after the health check. */
+export function translateWordsLimitsFrom(limits: Limits): Limits {
+  const attemptMs = Math.min(limits.attemptMs, inputLimits.translate.attemptMs);
+  return { ...limits, attemptMs, totalMs: Math.min(limits.totalMs, limits.healthMs + attemptMs), maxAttempts: 1 };
 }
 
 /** suggestPhrases' budget within `limits`: one attempt after the health check. */
@@ -1240,6 +1276,10 @@ export function withInputValidation(service: AiService): AiService {
     async suggestPhrases(input, signal, options) {
       if (!isValidSuggestPhrasesInput(input)) return fail("validation");
       return service.suggestPhrases(input, signal, options);
+    },
+    async translateWords(input, signal, options) {
+      if (!isValidTranslateWordsInput(input)) return fail("validation");
+      return service.translateWords(input, signal, options);
     },
     async summarizeCard(input, signal, options) {
       if (!isValidSummarizeCardInput(input)) return fail("validation");
@@ -1793,10 +1833,31 @@ export function createModelAiService(
         within,
       );
       if (!answer.ok) return answer;
-      const parsed = parsePhraseItems(answer.data, input.known, input.kind);
+      const parsed = parsePhraseItems(answer.data, input.known, input.kind, input.count ?? defaultPhraseCount);
       // A count only, never the texts.
       if (parsed.dropped > 0) console.info("phrases_dropped", { dropped: parsed.dropped });
       return ok({ items: parsed.items });
+    },
+    async translateWords(input, signal, options = {}) {
+      const within = limitsWithin(translateWordsLimitsFrom(limits), options.deadline);
+      if (!within) {
+        console.error("ai_unavailable", { reason: "deadline" });
+        return fail("ai_unavailable");
+      }
+      const answer = await runStructured(
+        target,
+        {
+          schema: suggestPhrasesAnswer,
+          system: prompts.translateWords,
+          messages: [{ role: "user", content: translateWordsText(input) }],
+          maxOutputTokens: inputLimits.translate.maxOutputTokens,
+          onTruncated: () => console.info("translate_words_truncated"),
+        },
+        signal,
+        within,
+      );
+      if (!answer.ok) return answer;
+      return ok({ items: matchTranslated(input.names, answer.data) });
     },
     async summarizeCard(input, signal, options = {}) {
       const within = limitsWithin(summarizeCardLimitsFrom(limits), options.deadline);
@@ -2200,10 +2261,34 @@ export function suggestPhrasesText(input: SuggestPhrasesInput): string {
   return [
     `Önskas: ${input.kind === "words" ? "vanliga glosor (enstaka ord)" : "vardagliga fraser"}`,
     `Tema: ${input.topic ?? "blandat, välj själv"}`,
-    `Antal: 10`,
+    `Antal: ${input.count ?? defaultPhraseCount}`,
     "Det här finns redan, ta inte med det:",
     ...input.known.map((text) => `- ${text}`),
   ].join("\n");
+}
+
+/** The user message for translateWords: the names, one per line, as data. */
+export function translateWordsText(input: TranslateWordsInput): string {
+  return ["Översätt de här namnen:", ...input.names.map((name) => `- ${name}`)].join("\n");
+}
+
+/**
+ * What the model answered for the names asked, in the order asked and with the name as it was asked (the model may change
+ * the case or a dash): an answer to a name that was not asked is left out, and so is a name with a text missing.
+ */
+export function matchTranslated(names: readonly string[], answer: z.output<typeof suggestPhrasesAnswer>): PhraseItem[] {
+  const parsed = parsePhraseItems(answer, [], "words", maxTranslateNames).items;
+  const byKey = new Map(parsed.map((item) => [phraseKey(item.swedish), item]));
+  const done = new Set<string>();
+  const items: PhraseItem[] = [];
+  for (const name of names) {
+    const key = phraseKey(name);
+    const found = byKey.get(key);
+    if (!found || done.has(key)) continue;
+    done.add(key);
+    items.push({ swedish: name, words: found.words });
+  }
+  return items;
 }
 
 /** The user message for summarizeCard: the photo, then the names, one per line, as data. */

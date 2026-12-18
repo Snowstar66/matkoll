@@ -100,3 +100,23 @@ describe("practising", () => {
     expect(exampleFor("vatten", [{ ...starterItems.find((item) => item.uses.includes("vatten"))!, words: { en: "x" } }], "de")).toBeNull();
   });
 });
+
+describe("what the person marks", () => {
+  it("keeps the stars on the phone and reads them back, a broken copy giving none", async () => {
+    const { readStars, starsStorageKey, writeStars } = await import("./phrases");
+    writeStars(new Set(["p:hej", "w:vatten"]));
+    expect([...readStars()].sort()).toEqual(["p:hej", "w:vatten"]);
+    localStorage.setItem(starsStorageKey, "{inte json");
+    expect(readStars().size).toBe(0);
+    localStorage.setItem(starsStorageKey, JSON.stringify(["a", 3, null]));
+    expect([...readStars()]).toEqual(["a"]);
+  });
+
+  it("puts the starred first, each group in its own order, and drops fetched items by id", async () => {
+    const { starredFirst, withoutExtras } = await import("./phrases");
+    const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+    expect(starredFirst(items, new Set(["c", "b"])).map((item) => item.id)).toEqual(["b", "c", "a", "d"]);
+    const extra = (id: string) => ({ ...starterItems[0]!, id, fetched: true });
+    expect(withoutExtras([extra("x"), extra("y")], new Set(["x"])).map((item) => item.id)).toEqual(["y"]);
+  });
+});

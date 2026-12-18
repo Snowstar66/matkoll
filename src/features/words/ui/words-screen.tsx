@@ -6,8 +6,9 @@ import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { LanguageChips } from "./language-chips";
-import { allItems, type Phrase, readExtras, writeExtras } from "../domain/phrases";
+import { allItems, type Phrase, phraseRows, readExtras, readStars, writeExtras, writeStars } from "../domain/phrases";
 import { PhrasesView } from "./phrases-view";
+import { SpeechNote } from "./speak-button";
 import { CameraIcon } from "@/components/icons";
 import { FieldLabel, Input } from "@/components/field";
 import { Notice } from "@/components/notice";
@@ -35,14 +36,14 @@ import { WordTable } from "./word-table";
 
 const noopSubscribe = () => () => {};
 
-type Tab = "photo" | "cards" | "table" | "phrases";
+type Tab = "start" | "photo" | "cards" | "table" | "phrases";
 /** One photo read: its words, the title it would get as a card, and where it is in saving. */
 type Reading = { id: string; blob: Blob; url: string; words: ShownWord[]; title: string; savedId: string | null; saving: boolean; saveError: string | null };
 
 /** At most this many photos are read at once from the album. */
 const maxPhotosAtOnce = 5;
 
-const tabLabels: Record<Tab, string> = { photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser" };
+const tabLabels: Record<Tab, string> = { start: "Start", photo: "Fota", cards: "Kort", table: "Glostabell", phrases: "Fraser" };
 
 /** The photo of a reading with its words, and what can be done with it: a title and "Spara kort". */
 function ReadingResult({
@@ -121,13 +122,14 @@ export function WordsScreen() {
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const urlsRef = useRef<string[]>([]);
-  const [tab, setTab] = useState<Tab>("photo");
+  const [tab, setTab] = useState<Tab>("start");
   const [language, setLanguage] = useState<WordLanguage>("es");
   const [store, setStore] = useState<CardStore | null>(null);
   const [cards, setCards] = useState<WordCard[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [practice, setPractice] = useState<WordRow[] | null>(null);
   const [extras, setExtras] = useState<Phrase[]>([]);
+  const [stars, setStars] = useState<Set<string>>(new Set());
   const [readings, setReadings] = useState<Reading[]>([]);
   const [busy, setBusy] = useState<{ at: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +141,8 @@ export function WordsScreen() {
     setLanguage(readLanguage());
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setExtras(readExtras());
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStars(readStars());
     void (async () => {
       const opened = await openCardStore();
       try {
@@ -173,7 +177,7 @@ export function WordsScreen() {
           </Link>
         }
       >
-        Glosor är avstängt. Slå på det under Inställningar, Tillval.
+        Språkträning är avstängt. Slå på det under Inställningar, Tillval.
       </Notice>
     );
   }
@@ -197,6 +201,8 @@ export function WordsScreen() {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    // The reading is shown in Fota, wherever the photos were chosen.
+    setTab("photo");
     setError(null);
     let made = 0;
     let problem: string | null = null;
@@ -295,8 +301,19 @@ export function WordsScreen() {
   const openCard = openIndex >= 0 ? cards[openIndex]! : null;
 
   if (practice && store) {
-    return <Practice rows={practice} store={store} items={items} onExit={() => setPractice(null)} />;
+    return (
+      <>
+        <Practice rows={practice} store={store} items={items} onExit={() => setPractice(null)} />
+        <SpeechNote />
+      </>
+    );
   }
+
+  const starredRows = phraseRows(
+    items.filter((item) => stars.has(item.id)),
+    language,
+  );
+  const wordRows = allRows(cards, language);
 
   return (
     <div className="flex flex-col gap-4" data-testid="words">
@@ -318,6 +335,42 @@ export function WordsScreen() {
           </Chip>
         ))}
       </ChipRow>
+
+      {tab === "start" ? (
+        <div className="flex flex-col gap-4" data-testid="words-start">
+          <LanguageChips language={language} onChange={chooseLanguage} />
+          <section className="flex flex-col gap-2" aria-labelledby="start-train">
+            <h2 id="start-train" className="text-section-label text-ink-2">
+              Träna
+            </h2>
+            <Button fullWidth disabled={wordRows.length === 0 || !store} onClick={() => setPractice(wordRows)} data-testid="start-practice-words">
+              {wordRows.length > 0 ? `Öva mina glosor (${wordRows.length})` : "Öva mina glosor"}
+            </Button>
+            {wordRows.length === 0 ? <p className="text-meta text-ink-2">Du har inga glosor än. Fota ett rum, eller använd ett förrådskort, så dyker de upp här.</p> : null}
+            <Button variant="secondary" fullWidth onClick={() => setTab("phrases")} data-testid="start-practice-phrases">
+              Öva fraser
+            </Button>
+            {starredRows.length > 0 ? (
+              <Button variant="secondary" fullWidth disabled={!store} onClick={() => setPractice(starredRows)} data-testid="start-practice-starred">
+                Öva det jag stjärnmärkt ({starredRows.length})
+              </Button>
+            ) : null}
+          </section>
+          <section className="flex flex-col gap-2" aria-labelledby="start-add">
+            <h2 id="start-add" className="text-section-label text-ink-2">
+              Lägg till material
+            </h2>
+            <Button variant="secondary" fullWidth onClick={() => setTab("photo")} data-testid="start-add-photo">
+              <CameraIcon size={22} />
+              Fota ett rum
+            </Button>
+            <Button variant="secondary" fullWidth onClick={() => setTab("phrases")} data-testid="start-add-more">
+              Hämta fler fraser och glosor
+            </Button>
+            <p className="text-meta text-ink-2">Har du ett kort i Förråd? Öppna kortet, tryck på ⋯ och välj Använd i Språkträning. Då görs kortet och sakerna på det till glosor, utan att bilden läses om.</p>
+          </section>
+        </div>
+      ) : null}
 
       {tab === "photo" ? (
         <>
@@ -401,12 +454,19 @@ export function WordsScreen() {
             setExtras(next);
             writeExtras(next);
           }}
+          stars={stars}
+          onStars={(next) => {
+            setStars(next);
+            writeStars(next);
+          }}
           cardWords={cards.flatMap((card) => card.words.map((entry) => entry.swedish))}
           language={language}
           onLanguage={chooseLanguage}
           onPractice={setPractice}
         />
       ) : null}
+
+      <SpeechNote />
 
       {store && !store.persistent && tab !== "photo" ? <p className="text-meta text-ink-2">Den här webbläsaren sparar inte kort mellan besök (privat läge?).</p> : null}
 

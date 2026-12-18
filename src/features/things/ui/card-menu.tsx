@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AiWorking } from "@/components/ai-working";
 import { Button } from "@/components/button";
 import { Notice } from "@/components/notice";
@@ -30,7 +30,22 @@ export const cardSheetTitle = "Kortet";
 
 type Mode = "closed" | "menu" | "retake" | "add" | "remove" | "rename";
 
-export function CardMenu({ cardId, placeId, takenAt, name, roomHref }: { cardId: string; placeId: string; takenAt: Date | string; name: string; roomHref: string }) {
+export function CardMenu({
+  cardId,
+  placeId,
+  takenAt,
+  name,
+  roomHref,
+  extra,
+}: {
+  cardId: string;
+  placeId: string;
+  takenAt: Date | string;
+  name: string;
+  roomHref: string;
+  /** More in the menu, put together by the page so things never imports another module's UI (AD-1): "Använd i Språkträning". */
+  extra?: ReactNode;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("closed");
   const [updating, setUpdating] = useState(false);
@@ -89,6 +104,7 @@ export function CardMenu({ cardId, placeId, takenAt, name, roomHref }: { cardId:
             )}
           </Button>
           {notice ? <Notice role="alert">{notice}</Notice> : null}
+          {extra}
           <Button fullWidth variant="danger" onClick={() => setMode("remove")} data-testid="card-menu-remove">
             <TrashIcon size={20} />
             {removeCardText}

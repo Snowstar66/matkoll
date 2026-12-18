@@ -293,3 +293,39 @@ export function exampleFor(swedish: string, items: readonly Phrase[], language: 
   return phrases.find((item) => whole.test(item.swedish)) ?? null;
 }
 
+
+// What the person marks ------------------------------------------------------------------------------------------------
+
+export const starsStorageKey = "livskoll-language-stars-v1";
+export const maxStars = 1000;
+
+/** The ids of the items the person starred ("det här vill jag lära mig först"); a broken copy gives none. */
+export function readStars(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(starsStorageKey) ?? "[]");
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, maxStars) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeStars(stars: ReadonlySet<string>) {
+  try {
+    localStorage.setItem(starsStorageKey, JSON.stringify([...stars].slice(0, maxStars)));
+  } catch {
+    // Blocked or full storage: the stars are lost when the page is left.
+  }
+}
+
+/** The items with the starred ones first, each group in the order it had. */
+export function starredFirst<T extends { id: string }>(items: readonly T[], stars: ReadonlySet<string>): T[] {
+  return [...items.filter((item) => stars.has(item.id)), ...items.filter((item) => !stars.has(item.id))];
+}
+
+/** The fetched items that are not in `drop`, for "Rensa": what the app brought with it is never in `extras`. */
+export function withoutExtras(extras: readonly Phrase[], drop: ReadonlySet<string>): Phrase[] {
+  return extras.filter((item) => !drop.has(item.id));
+}
+
+/** The counts to ask for. */
+export const fetchCounts = [5, 10, 20] as const;
