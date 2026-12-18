@@ -28,7 +28,11 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
   if (!enabled) return null;
   const today = todayText();
   // Only what is under way counts: a paused or archived feast is not on the chip.
-  const active = [...(list ?? [])].filter(isActive).sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  // The nearest one first: those still to come by date, then the ones without a date, then the ones whose day has passed.
+  const rank = (occasion: Occasion) => (occasion.date === null ? 1 : occasion.date >= today ? 0 : 2);
+  const active = [...(list ?? [])]
+    .filter(isActive)
+    .sort((a, b) => rank(a) - rank(b) || (a.date ?? "").localeCompare(b.date ?? ""));
   const next = active[0];
   const several = active.length > 1;
   return (
@@ -38,7 +42,7 @@ export function OccasionsEntry({ occasions }: { occasions?: readonly Occasion[] 
       className="relative inline-flex min-h-[34px] max-w-full min-w-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 py-1 text-control font-medium text-ink-2 outline-none before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <span aria-hidden="true" className="text-[1rem] leading-none">
-        {next && !several ? kindOf(next.type).emoji : "🎄"}
+        {next ? kindOf(next.type).emoji : "🎄"}
       </span>
       <span className="truncate">{several ? `Högtider (${active.length})` : next ? `${next.name} ${untilText(next.date, today)}` : "Högtider"}</span>
     </Link>

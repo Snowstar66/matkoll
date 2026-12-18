@@ -40,6 +40,8 @@ import {
   occasionKinds,
   type OccasionType,
   perGuestChoices,
+  courseWarning,
+  dishAdvice,
   portionsText,
   prepDayChoices,
   prepDaysText,
@@ -566,6 +568,15 @@ function OccasionView({
                         </button>
                       ) : null}
                     </span>
+                    {(() => {
+                      const advice = editable && !paused ? dishAdvice(occasion, dish) : null;
+                      return advice ? (
+                        <p className={`text-meta ${advice.kind === "fresh" ? "text-ink" : "text-ink-2"}`} data-testid={`dish-advice-${advice.kind}`}>
+                          {advice.kind === "fresh" ? "⚠️ " : "💡 "}
+                          {advice.text}
+                        </p>
+                      ) : null;
+                    })()}
                     <span className="flex flex-wrap items-center gap-2 text-meta text-ink-2">
                       <span data-testid="dish-portions">{portionsText(occasion, dish)}</span>
                       {editable && !paused ? (
@@ -579,7 +590,7 @@ function OccasionView({
                             .sort((a, b) => a - b)
                             .map((choice) => (
                               <option key={choice} value={choice}>
-                                {`${String(choice).replace(".", ",")} per gäst`}
+                                {`${String(choice).replace(".", ",")} per gäst${choice === 1.5 ? " (favorit)" : choice === 2 ? " (dubbelt)" : ""}`}
                               </option>
                             ))}
                         </select>
@@ -587,6 +598,11 @@ function OccasionView({
                     </span>
                   </li>
                 ))}
+                {courseWarning(occasion, course) ? (
+                  <li className="px-4 py-3 text-meta text-ink" data-testid="course-warning">
+                    ⚠️ {courseWarning(occasion, course)}
+                  </li>
+                ) : null}
                 {dishesOf(occasion, course).length === 0 ? (
                   <li className="px-4 py-4 text-meta text-ink-3">
                     {editable && !paused ? `Här kan ${courses[course].label.toLowerCase()} stå. Tryck på Lägg till rätt.` : "Inget här"}
@@ -814,9 +830,15 @@ function ShoppingView({
         }}
       >
         <Input aria-label="Lägg till egen vara" placeholder="Lägg till egen vara, till exempel glögg" value={text} maxLength={60} onChange={(event) => setText(event.target.value)} data-testid="own-item-input" />
-        <Button type="submit" variant="compact-primary" disabled={text.trim() === ""} data-testid="own-item-add">
-          Lägg till
-        </Button>
+        <button
+          type="submit"
+          aria-label="Lägg till"
+          disabled={text.trim() === ""}
+          data-testid="own-item-add"
+          className="flex size-tap shrink-0 items-center justify-center rounded-full text-accent disabled:opacity-40"
+        >
+          <PlusIcon size={26} />
+        </button>
       </form>
       {lines.length > 0 ? (
         <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-pill bg-fill">
