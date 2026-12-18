@@ -6,6 +6,7 @@ import { addToCurrentPlan, getMealPlanView, MealPlanDataError, resolveViewedWeek
 import { firstOpenWeekday, isPastWeek, todayWeekday, weekNumber, weekQueryAlways } from "@/features/mealplan";
 import { WeekPlanner } from "@/features/mealplan/ui/week-planner";
 import { WeekSelectNav } from "@/features/mealplan/ui/week-nav";
+import { OccasionsEntry } from "@/features/occasions/ui/occasions-entry";
 import { namedLines, recipeNutrition, type RecipeNutrition } from "@/features/nutrition";
 import { getIngredientNutritionWithNames } from "@/features/nutrition/server";
 import type { PantrySite } from "@/features/pantry";
@@ -233,6 +234,7 @@ export async function MealPlanContent({ searchParams }: { searchParams?: Promise
         <WeekSelectNav weekStart={weekStart} now={now} withHistory />
       </div>
       <div className="flex flex-col gap-4">
+        <OccasionsEntry />
         {/* One quiet row of chips: Äter ni ute? (hides itself with its Tillval off; with it off the row is empty and gone). */}
         <div data-testid="matsedel-chips" className="flex flex-wrap items-center gap-2 empty:hidden">
           <MenuShortcut />

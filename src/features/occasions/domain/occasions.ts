@@ -1,0 +1,384 @@
+import { formatQuantity, type Unit } from "@/features/catalog";
+import { factorText, scaleFactor } from "@/features/recipes";
+
+// Högtider (Tillval): a plan for a feast that is not tied to the days of a week: Julbordet, Påskbordet, Midsommar. It is
+// started, planned over weeks (recipes put on the parts of the table, with the portions per guest), paused and taken up
+// again, locked when it is time, and gives its own shopping list and a list of what to cook when. Etapp 1 keeps it on this
+// device (see storage); the recipes are the household's own. Pure, so it is tested without a browser.
+
+export type Course = "kallt" | "varmt" | "tillbehor" | "dessert" | "godis" | "forratt" | "potatis" | "grillat" | "tilltugg" | "kraftor";
+
+/** The parts of a table: its name, and how much of a recipe one guest has by default (a portion of the recipe per guest). */
+export const courses: Record<Course, { label: string; perGuest: number }> = {
+  kallt: { label: "Sill och kallt", perGuest: 0.4 },
+  varmt: { label: "Varmt", perGuest: 0.5 },
+  tillbehor: { label: "Tillbehör", perGuest: 0.4 },
+  dessert: { label: "Dessert", perGuest: 0.5 },
+  godis: { label: "Godis och sött", perGuest: 0.25 },
+  forratt: { label: "Förrätt", perGuest: 0.5 },
+  potatis: { label: "Potatis och tillbehör", perGuest: 0.5 },
+  grillat: { label: "Grillat", perGuest: 0.5 },
+  tilltugg: { label: "Tilltugg", perGuest: 0.25 },
+  kraftor: { label: "Kräftor och bröd", perGuest: 1 },
+};
+
+export type OccasionType = "jul" | "nyar" | "pask" | "midsommar" | "kraftskiva" | "egen";
+
+export type OccasionKind = { id: OccasionType; label: string; name: string; courses: readonly Course[] };
+
+/** The usual feasts, and "Eget tillfälle" for the rest. */
+export const occasionKinds: readonly OccasionKind[] = [
+  { id: "jul", label: "Jul", name: "Julbordet", courses: ["kallt", "varmt", "tillbehor", "dessert", "godis"] },
+  { id: "nyar", label: "Nyår", name: "Nyårsmiddagen", courses: ["tilltugg", "forratt", "varmt", "dessert"] },
+  { id: "pask", label: "Påsk", name: "Påskbordet", courses: ["kallt", "varmt", "tillbehor", "dessert"] },
+  { id: "midsommar", label: "Midsommar", name: "Midsommarbordet", courses: ["kallt", "potatis", "grillat", "dessert"] },
+  { id: "kraftskiva", label: "Kräftskiva", name: "Kräftskivan", courses: ["kraftor", "tillbehor", "dessert"] },
+  { id: "egen", label: "Eget tillfälle", name: "Festen", courses: ["forratt", "varmt", "tillbehor", "dessert"] },
+];
+
+export const kindOf = (type: OccasionType): OccasionKind => occasionKinds.find((entry) => entry.id === type) ?? occasionKinds[occasionKinds.length - 1]!;
+
+export type OccasionStatus = "planning" | "paused" | "locked";
+
+export const statusLabels: Record<OccasionStatus, string> = { planning: "Planeras", paused: "Pausad", locked: "Låst" };
+
+/** One recipe on the table. The title is kept, so the list survives a recipe that is removed. */
+export type OccasionDish = {
+  id: string;
+  recipeId: string;
+  title: string;
+  course: Course;
+  /** Portions of the recipe per guest. */
+  perGuest: number;
+  /** Days before the feast it is made (0 = the day itself). */
+  prepDays: number;
+};
+
+export type Occasion = {
+  id: string;
+  type: OccasionType;
+  name: string;
+  /** The day of the feast, `YYYY-MM-DD`, or `null` when not decided. */
+  date: string | null;
+  guests: number;
+  status: OccasionStatus;
+  dishes: OccasionDish[];
+  /** The keys of the shopping list lines that are ticked. */
+  checked: string[];
+  createdAt: string;
+};
+
+export const maxOccasions = 20;
+export const maxDishes = 80;
+export const maxGuests = 200;
+export const perGuestChoices = [0.25, 0.5, 0.75, 1] as const;
+export const prepDayChoices = [0, 1, 2, 3, 7] as const;
+
+const newId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+// Dates ----------------------------------------------------------------------------------------------------------------
+
+const iso = (year: number, month: number, day: number) => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+const toUtc = (date: string) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return Date.UTC(y!, m! - 1, d!);
+};
+const fromUtc = (ms: number) => {
+  const d = new Date(ms);
+  return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+};
+
+export const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && fromUtc(toUtc(value)) === value;
+
+/** Easter Sunday of `year` (the Gregorian computus). */
+export function easterSunday(year: number): string {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return iso(year, month, day);
+}
+
+const weekday = (date: string) => new Date(toUtc(date)).getUTCDay();
+
+/** The day of the feast in `year`: Julafton, Nyårsafton, Påskafton, Midsommarafton (the Friday 19–25 June), the second Friday of August for Kräftskiva. */
+export function dateOfFeast(type: OccasionType, year: number): string | null {
+  switch (type) {
+    case "jul":
+      return iso(year, 12, 24);
+    case "nyar":
+      return iso(year, 12, 31);
+    case "pask":
+      return fromUtc(toUtc(easterSunday(year)) - 86_400_000);
+    case "midsommar": {
+      for (let day = 19; day <= 25; day += 1) if (weekday(iso(year, 6, day)) === 5) return iso(year, 6, day);
+      return null;
+    }
+    case "kraftskiva": {
+      let fridays = 0;
+      for (let day = 1; day <= 31; day += 1) if (weekday(iso(year, 8, day)) === 5 && (fridays += 1) === 2) return iso(year, 8, day);
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The next day of the feast on or after `today` (`YYYY-MM-DD`); `null` for "Eget tillfälle". */
+export function suggestedDate(type: OccasionType, today: string): string | null {
+  const year = Number(today.slice(0, 4));
+  const this_ = dateOfFeast(type, year);
+  if (this_ !== null && this_ >= today) return this_;
+  return dateOfFeast(type, year + 1);
+}
+
+export const daysUntil = (date: string, today: string) => Math.round((toUtc(date) - toUtc(today)) / 86_400_000);
+
+/** "om 6 dagar", "i morgon", "idag", "för 2 dagar sedan". */
+export function untilText(date: string | null, today: string): string {
+  if (date === null) return "Inget datum än";
+  const days = daysUntil(date, today);
+  if (days === 0) return "idag";
+  if (days === 1) return "i morgon";
+  if (days === -1) return "i går";
+  return days > 0 ? `om ${days} dagar` : `för ${-days} dagar sedan`;
+}
+
+const weekdays = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+const months = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+
+/** "fredag 20 december". */
+export function dateText(date: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  return `${weekdays[weekday(date)]} ${d} ${months[m! - 1]}`;
+}
+
+/** Today as `YYYY-MM-DD` in the local time of this device. */
+export function todayText(now: Date = new Date()): string {
+  return iso(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
+
+// The occasion ---------------------------------------------------------------------------------------------------------
+
+export function newOccasion(input: { type: OccasionType; name?: string; date: string | null; guests: number; now?: Date }): Occasion {
+  const kind = kindOf(input.type);
+  return {
+    id: newId(),
+    type: input.type,
+    name: cleanName(input.name ?? "", kind.name),
+    date: input.date !== null && isDate(input.date) ? input.date : null,
+    guests: clampGuests(input.guests),
+    status: "planning",
+    dishes: [],
+    checked: [],
+    createdAt: (input.now ?? new Date()).toISOString(),
+  };
+}
+
+export const clampGuests = (guests: number) => (Number.isFinite(guests) ? Math.min(maxGuests, Math.max(1, Math.round(guests))) : 1);
+
+export function cleanName(text: string, fallback: string): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  return cleaned === "" ? fallback : [...cleaned].slice(0, 40).join("");
+}
+
+/** Open for change: planned or paused (a paused one is changed by taking it up again), never a locked one. */
+export const isEditable = (occasion: Occasion) => occasion.status !== "locked";
+
+/** The recipe put on a part of the table, with that part's usual amount per guest. */
+export function withDish(occasion: Occasion, recipe: { id: string; title: string }, course: Course): Occasion {
+  if (occasion.dishes.length >= maxDishes) return occasion;
+  const dish: OccasionDish = { id: newId(), recipeId: recipe.id, title: recipe.title, course, perGuest: courses[course].perGuest, prepDays: course === "godis" || course === "dessert" ? 1 : 0 };
+  return { ...occasion, dishes: [...occasion.dishes, dish] };
+}
+
+export const withoutDish = (occasion: Occasion, dishId: string): Occasion => ({ ...occasion, dishes: occasion.dishes.filter((dish) => dish.id !== dishId) });
+
+export const changeDish = (occasion: Occasion, dishId: string, change: Partial<Pick<OccasionDish, "perGuest" | "prepDays" | "course">>): Occasion => ({
+  ...occasion,
+  dishes: occasion.dishes.map((dish) => (dish.id === dishId ? { ...dish, ...change } : dish)),
+});
+
+/** The dishes of a part of the table, in the order they were put there. */
+export const dishesOf = (occasion: Occasion, course: Course) => occasion.dishes.filter((dish) => dish.course === course);
+
+/** The portions of a dish for the guests: guests times the amount per guest, at least one. */
+export const portionsOf = (occasion: Occasion, dish: OccasionDish) => Math.max(1, Math.round(occasion.guests * dish.perGuest));
+
+/** "6 portioner" or "× 1,5". */
+export const portionsText = (occasion: Occasion, dish: OccasionDish) => {
+  const portions = portionsOf(occasion, dish);
+  return `${portions} ${portions === 1 ? "portion" : "portioner"}`;
+};
+
+// Which recipes fit which feast -----------------------------------------------------------------------------------------
+
+const seasonWords: Record<Exclude<OccasionType, "egen">, readonly string[]> = {
+  jul: ["jul", "skinka", "grisfötter", "lutfisk", "janssons", "rödkål", "risgrynsgröt", "ris à la malta", "pepparkak", "knäck", "saffran", "glögg", "lussekatt", "julkorv", "prinskorv", "revbensspjäll", "sill", "inlagd", "köttbullar", "gravad lax", "leverpastej", "ugnsbakad"],
+  nyar: ["nyår", "champagne", "tårta", "hummer", "pyttipanna", "oxfilé", "gravad lax", "toast skagen"],
+  pask: ["påsk", "ägg", "lamm", "gubbröra", "sill", "gravad lax", "janssons", "ansjovis", "kalkon"],
+  midsommar: ["midsommar", "sill", "sillsallad", "matjes", "nypotatis", "jordgubb", "gräddfil", "gravad lax", "rimmad lax", "röra", "dill", "västerbottenpaj", "rabarber", "gräslök"],
+  kraftskiva: ["kräft", "västerbottenpaj", "dill", "hårt bröd", "kräftskiva", "rödlök", "gräslök"],
+};
+
+/** Whether a recipe's title looks like it belongs to the feast: used to put those first, never to hide any. */
+export function fitsFeast(type: OccasionType, title: string): boolean {
+  if (type === "egen") return false;
+  const lower = title.toLowerCase();
+  return seasonWords[type].some((word) => lower.includes(word));
+}
+
+/** The feasts a title looks like it belongs to ("Sillsallad": jul, påsk, midsommar), for a chip. */
+export function feastsOf(title: string): OccasionType[] {
+  return occasionKinds.filter((kind) => kind.id !== "egen" && fitsFeast(kind.id, title)).map((kind) => kind.id);
+}
+
+// The shopping list ----------------------------------------------------------------------------------------------------
+
+/** A recipe as far as the list needs it (a row of the recipe library). */
+export type ListRecipe = {
+  id: string;
+  title: string;
+  originalServings: number;
+  lines: readonly { ingredientId: string | null; amount: number | null; unit: Unit | null; isVague: boolean; originalText: string }[];
+};
+
+export type ListLine = {
+  key: string;
+  /** The ingredient, or the written line when the recipe line has no catalog ingredient. */
+  label: string;
+  /** The amount and unit as written ("1,5 kg"), or `null` for "efter smak" and for an unlinked line. */
+  amount: string | null;
+  /** The dishes it is for. */
+  from: string[];
+  checked: boolean;
+};
+
+const roundAmount = (amount: number) => Math.round(amount * 100) / 100;
+
+/**
+ * What to buy for the dishes of the occasion: each recipe's lines scaled to the portions the guests have, the same
+ * ingredient in the same unit added together, a vague line ("salt efter smak") once. A line with no catalog ingredient is
+ * kept as written, with how much it is scaled ("× 2"), since it cannot be added to another. Ticked lines last.
+ */
+export function shoppingList(occasion: Occasion, recipes: ReadonlyMap<string, ListRecipe>, names: Readonly<Record<string, string>>): { lines: ListLine[]; missing: string[] } {
+  const sums = new Map<string, { label: string; amount: number | null; unit: Unit | null; from: Set<string> }>();
+  const loose: ListLine[] = [];
+  const missing: string[] = [];
+  for (const dish of occasion.dishes) {
+    const recipe = recipes.get(dish.recipeId);
+    if (!recipe) {
+      missing.push(dish.title);
+      continue;
+    }
+    const factor = scaleFactor(portionsOf(occasion, dish), recipe.originalServings);
+    for (const line of recipe.lines) {
+      if (line.ingredientId === null) {
+        const key = `t:${dish.id}:${line.originalText}`;
+        loose.push({ key, label: line.originalText, amount: factor === 1 ? null : factorText(factor), from: [dish.title], checked: occasion.checked.includes(key) });
+        continue;
+      }
+      const vague = line.isVague || line.amount === null;
+      const unit = vague ? null : (line.unit ?? "st");
+      const key = `i:${line.ingredientId}:${unit ?? "-"}`;
+      const have = sums.get(key) ?? { label: names[line.ingredientId] ?? line.originalText, amount: vague ? null : 0, unit, from: new Set<string>() };
+      if (!vague && have.amount !== null) have.amount += (line.amount ?? 0) * factor;
+      have.from.add(dish.title);
+      sums.set(key, have);
+    }
+  }
+  const lines: ListLine[] = [
+    ...[...sums.entries()].map(([key, sum]) => ({
+      key,
+      label: sum.label,
+      amount: sum.amount === null ? null : formatQuantity(roundAmount(sum.amount), sum.unit ?? "st"),
+      from: [...sum.from],
+      checked: occasion.checked.includes(key),
+    })),
+    ...loose,
+  ];
+  lines.sort((a, b) => Number(a.checked) - Number(b.checked) || a.label.localeCompare(b.label, "sv"));
+  return { lines, missing };
+}
+
+export const toggleChecked = (occasion: Occasion, key: string): Occasion => ({
+  ...occasion,
+  checked: occasion.checked.includes(key) ? occasion.checked.filter((entry) => entry !== key) : [...occasion.checked, key],
+});
+
+// What to cook when -----------------------------------------------------------------------------------------------------
+
+export type PrepDay = { days: number; date: string | null; dishes: OccasionDish[] };
+
+/** The dishes by the day they are made, the earliest first: `prepDays` before the feast, with the date when the feast has one. */
+export function prepPlan(occasion: Occasion): PrepDay[] {
+  const byDays = new Map<number, OccasionDish[]>();
+  for (const dish of occasion.dishes) byDays.set(dish.prepDays, [...(byDays.get(dish.prepDays) ?? []), dish]);
+  return [...byDays.entries()]
+    .sort(([a], [b]) => b - a)
+    .map(([days, dishes]) => ({ days, date: occasion.date === null ? null : fromUtc(toUtc(occasion.date) - days * 86_400_000), dishes }));
+}
+
+export const prepDaysText = (days: number) => (days === 0 ? "Samma dag" : days === 1 ? "1 dag före" : `${days} dagar före`);
+
+// Kept on this device ---------------------------------------------------------------------------------------------------
+
+export const occasionsStorageKey = "livskoll-occasions-v1";
+
+const isCourse = (value: unknown): value is Course => typeof value === "string" && value in courses;
+const isType = (value: unknown): value is OccasionType => occasionKinds.some((kind) => kind.id === value);
+
+function readDish(value: unknown): OccasionDish | null {
+  if (typeof value !== "object" || value === null) return null;
+  const dish = value as Record<string, unknown>;
+  if (typeof dish.id !== "string" || typeof dish.recipeId !== "string" || typeof dish.title !== "string" || !isCourse(dish.course)) return null;
+  const perGuest = typeof dish.perGuest === "number" && dish.perGuest > 0 && dish.perGuest <= 5 ? dish.perGuest : courses[dish.course].perGuest;
+  const prepDays = typeof dish.prepDays === "number" && Number.isInteger(dish.prepDays) && dish.prepDays >= 0 && dish.prepDays <= 30 ? dish.prepDays : 0;
+  return { id: dish.id, recipeId: dish.recipeId, title: dish.title.slice(0, 120), course: dish.course, perGuest, prepDays };
+}
+
+/** An occasion as it was kept, or `null` for what is not one. */
+export function readOccasion(value: unknown): Occasion | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !isType(raw.type) || typeof raw.name !== "string") return null;
+  const status: OccasionStatus = raw.status === "paused" || raw.status === "locked" ? raw.status : "planning";
+  return {
+    id: raw.id,
+    type: raw.type,
+    name: cleanName(raw.name, kindOf(raw.type).name),
+    date: isDate(raw.date) ? raw.date : null,
+    guests: clampGuests(typeof raw.guests === "number" ? raw.guests : 1),
+    status,
+    dishes: (Array.isArray(raw.dishes) ? raw.dishes : []).map(readDish).filter((dish): dish is OccasionDish => dish !== null).slice(0, maxDishes),
+    checked: (Array.isArray(raw.checked) ? raw.checked : []).filter((key): key is string => typeof key === "string").slice(0, 1000),
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date(0).toISOString(),
+  };
+}
+
+export function readOccasions(): Occasion[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(occasionsStorageKey) ?? "[]");
+    return Array.isArray(value) ? value.map(readOccasion).filter((entry): entry is Occasion => entry !== null).slice(0, maxOccasions) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeOccasions(list: readonly Occasion[]) {
+  try {
+    localStorage.setItem(occasionsStorageKey, JSON.stringify(list.slice(0, maxOccasions)));
+  } catch {
+    // Blocked or full storage: the plans are lost when the page is left.
+  }
+}

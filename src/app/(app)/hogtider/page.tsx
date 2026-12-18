@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/app-shell/page-header";
+import { Notice } from "@/components/notice";
+import { Skeleton } from "@/components/skeleton";
+import { requireUserOrRedirect } from "@/features/auth/server";
+import { getIngredientNames } from "@/features/catalog/server";
+import { OccasionsScreen } from "@/features/occasions/ui/occasions-screen";
+import { listRecipeRows, RecipeDataError } from "@/features/recipes/server";
+
+export const metadata: Metadata = { title: "Högtider" };
+
+// Högtider (Tillval, off by default): a feast such as Julbordet planned apart from the weeks, with the household's own
+// recipes. The plans are kept on this device; the recipes and the names of their ingredients are read here, on the
+// server, so the shopping list can be added up in the browser.
+export default function OccasionsPage() {
+  return (
+    <>
+      <PageHeader title="Högtider" backHref="/matsedel" backInHistory />
+      <Suspense fallback={<Skeleton rows={3} />}>
+        <OccasionsContent />
+      </Suspense>
+    </>
+  );
+}
+
+async function OccasionsContent() {
+  await requireUserOrRedirect("/hogtider");
+  let rows;
+  try {
+    rows = await listRecipeRows();
+  } catch (error) {
+    if (!(error instanceof RecipeDataError)) throw error;
+    console.error("occasions_recipes_unavailable", { reason: error.detail });
+    return <Notice role="alert">Recepten kunde inte hämtas just nu. Försök igen om en stund.</Notice>;
+  }
+  const ids = [...new Set(rows.flatMap((row) => row.lines.flatMap((line) => (line.ingredientId ? [line.ingredientId] : []))))];
+  const names = ids.length > 0 ? await getIngredientNames(ids).catch((): Record<string, string> => ({})) : {};
+  const recipes = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    originalServings: row.originalServings,
+    lines: row.lines.map((line) => ({ ingredientId: line.ingredientId, amount: line.amount, unit: line.unit, isVague: line.isVague, originalText: line.originalText })),
+  }));
+  return <OccasionsScreen recipes={recipes} names={names} />;
+}

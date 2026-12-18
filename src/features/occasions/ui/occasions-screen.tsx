@@ -1,0 +1,568 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/button";
+import { Chip, ChipRow } from "@/components/chip";
+import { FieldLabel, Input } from "@/components/field";
+import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { Notice } from "@/components/notice";
+import { Sheet } from "@/components/sheet";
+import { useOption } from "@/lib/use-option";
+import {
+  type Course,
+  changeDish,
+  clampGuests,
+  courses,
+  dateText,
+  daysUntil,
+  fitsFeast,
+  feastsOf,
+  isDate,
+  isEditable,
+  kindOf,
+  type ListRecipe,
+  maxOccasions,
+  newOccasion,
+  type Occasion,
+  type OccasionDish,
+  occasionKinds,
+  type OccasionType,
+  perGuestChoices,
+  portionsText,
+  prepDayChoices,
+  prepDaysText,
+  prepPlan,
+  readOccasions,
+  shoppingList,
+  statusLabels,
+  suggestedDate,
+  toggleChecked,
+  todayText,
+  untilText,
+  withDish,
+  withoutDish,
+  writeOccasions,
+  dishesOf,
+} from "../domain/occasions";
+
+// Högtider: the list of the feasts planned, and one feast opened with its three views: Rätter (the parts of the table
+// with the recipes on them and the guests), Inköpslista (its own list, with ticks) and Lagningslista (what to make when).
+// Kept on this device. The recipes are the household's own, put together by the page.
+
+type View = "dishes" | "list" | "cook";
+const viewLabels: Record<View, string> = { dishes: "Rätter", list: "Inköpslista", cook: "Lagningslista" };
+
+const cardClasses = "flex flex-col gap-2 rounded-lg bg-surface p-4";
+
+export function OccasionsScreen({ recipes, names }: { recipes: readonly ListRecipe[]; names: Readonly<Record<string, string>> }) {
+  const enabled = useOption("occasions");
+  const [occasions, setOccasions] = useState<Occasion[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [today, setToday] = useState("2000-01-01");
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOccasions(readOccasions());
+    setToday(todayText());
+    setLoaded(true);
+  }, []);
+
+  const byId = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe])), [recipes]);
+
+  function save(next: Occasion[]) {
+    setOccasions(next);
+    writeOccasions(next);
+  }
+  const update = (occasion: Occasion) => save(occasions.map((entry) => (entry.id === occasion.id ? occasion : entry)));
+
+  if (!loaded) return null;
+  if (!enabled) {
+    return (
+      <Notice
+        action={
+          <Link href="/installningar/tillval" className="inline-flex min-h-tap items-center pl-3 font-semibold underline">
+            Öppna Tillval
+          </Link>
+        }
+      >
+        Högtider är avstängt. Slå på det under Inställningar, Tillval.
+      </Notice>
+    );
+  }
+
+  const open = occasions.find((entry) => entry.id === openId) ?? null;
+  if (open) {
+    return (
+      <OccasionView
+        occasion={open}
+        recipes={recipes}
+        byId={byId}
+        names={names}
+        today={today}
+        onChange={update}
+        onBack={() => setOpenId(null)}
+        onDelete={() => {
+          save(occasions.filter((entry) => entry.id !== open.id));
+          setOpenId(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="occasions">
+      <p className="text-body text-ink-2">
+        Planera ett julbord, påskbord eller midsommar för sig, utan veckodagar. Börja i god tid, pausa när du vill och ta upp det igen. När det är dags får du en egen inköpslista och en lagningslista.
+      </p>
+      {occasions.length === 0 ? <p className="text-body text-ink-2">Du har ingen högtid än.</p> : null}
+      <ul className="flex flex-col gap-3" data-testid="occasion-list">
+        {occasions.map((occasion) => (
+          <li key={occasion.id}>
+            <button type="button" onClick={() => setOpenId(occasion.id)} className={`${cardClasses} w-full text-left ${occasion.status === "paused" ? "opacity-70" : ""}`} data-testid="occasion-card">
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-row-title font-semibold text-ink">{occasion.name}</span>
+                <span className="rounded-pill bg-fill px-2.5 py-0.5 text-meta font-semibold text-ink-2">{statusLabels[occasion.status]}</span>
+              </span>
+              <span className="text-meta text-ink-2">
+                {occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"} · {occasion.guests} gäster · {occasion.dishes.length} rätter
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Button fullWidth onClick={() => setCreating(true)} disabled={occasions.length >= maxOccasions} data-testid="occasion-start">
+        <PlusIcon size={22} />
+        Starta en högtid
+      </Button>
+      <NewOccasionSheet
+        open={creating}
+        today={today}
+        onClose={() => setCreating(false)}
+        onCreate={(occasion) => {
+          save([occasion, ...occasions]);
+          setCreating(false);
+          setOpenId(occasion.id);
+        }}
+      />
+    </div>
+  );
+}
+
+/** "Starta en högtid": which feast, the day (suggested), the guests. */
+function NewOccasionSheet({ open, today, onClose, onCreate }: { open: boolean; today: string; onClose: () => void; onCreate: (occasion: Occasion) => void }) {
+  const [type, setType] = useState<OccasionType>("jul");
+  const [date, setDate] = useState<string>("");
+  const [guests, setGuests] = useState(8);
+  const [name, setName] = useState("");
+  const suggestion = suggestedDate(type, today);
+  const shownDate = date !== "" ? date : (suggestion ?? "");
+  return (
+    <Sheet open={open} onClose={onClose} title="Starta en högtid" closeLabel="Avbryt">
+      <div className="flex flex-col gap-4">
+        <ChipRow role="radiogroup" aria-label="Vilken högtid" data-testid="new-occasion-type">
+          {occasionKinds.map((kind) => (
+            <Chip
+              key={kind.id}
+              role="radio"
+              aria-checked={type === kind.id}
+              selected={type === kind.id}
+              onClick={() => {
+                setType(kind.id);
+                setDate("");
+              }}
+            >
+              {kind.label}
+            </Chip>
+          ))}
+        </ChipRow>
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor="occasion-name">Namn</FieldLabel>
+          <Input id="occasion-name" value={name} placeholder={kindOf(type).name} maxLength={40} onChange={(event) => setName(event.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor="occasion-date" optional={suggestion === null}>
+            Dag
+          </FieldLabel>
+          <Input id="occasion-date" type="date" value={shownDate} onChange={(event) => setDate(event.target.value)} />
+          {suggestion ? <p className="text-meta text-ink-2">Förslag: {dateText(suggestion)}. Ändra om ni firar en annan dag.</p> : null}
+        </div>
+        <GuestsStepper guests={guests} onChange={setGuests} />
+        <Button
+          fullWidth
+          onClick={() => onCreate(newOccasion({ type, name, date: isDate(shownDate) ? shownDate : null, guests }))}
+          data-testid="occasion-create"
+        >
+          Börja planera
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function GuestsStepper({ guests, onChange, disabled = false }: { guests: number; onChange: (guests: number) => void; disabled?: boolean }) {
+  const button = "flex size-tap items-center justify-center rounded-full bg-fill text-ink disabled:opacity-40";
+  return (
+    <div className="flex items-center justify-between gap-3" data-testid="guests">
+      <span className="text-body text-ink">Antal gäster</span>
+      <span className="flex items-center gap-2">
+        <button type="button" className={button} aria-label="Färre gäster" disabled={disabled || guests <= 1} onClick={() => onChange(clampGuests(guests - 1))}>
+          <MinusIcon size={20} />
+        </button>
+        <span className="w-10 text-center text-row-title font-semibold tabular-nums" aria-live="polite" data-testid="guests-count">
+          {guests}
+        </span>
+        <button type="button" className={button} aria-label="Fler gäster" disabled={disabled} onClick={() => onChange(clampGuests(guests + 1))}>
+          <PlusIcon size={20} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function OccasionView({
+  occasion,
+  recipes,
+  byId,
+  names,
+  today,
+  onChange,
+  onBack,
+  onDelete,
+}: {
+  occasion: Occasion;
+  recipes: readonly ListRecipe[];
+  byId: ReadonlyMap<string, ListRecipe>;
+  names: Readonly<Record<string, string>>;
+  today: string;
+  onChange: (occasion: Occasion) => void;
+  onBack: () => void;
+  onDelete: () => void;
+}) {
+  const [view, setView] = useState<View>("dishes");
+  const [picking, setPicking] = useState<Course | null>(null);
+  const [removed, setRemoved] = useState<OccasionDish | null>(null);
+  const [asking, setAsking] = useState(false);
+  const editable = isEditable(occasion);
+  const kind = kindOf(occasion.type);
+  const paused = occasion.status === "paused";
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="occasion-view">
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="compact" onClick={onBack} data-testid="occasion-back">
+          Alla högtider
+        </Button>
+        <span className="rounded-pill bg-fill px-2.5 py-0.5 text-meta font-semibold text-ink-2" data-testid="occasion-status">
+          {statusLabels[occasion.status]}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-section-title text-ink">{occasion.name}</h2>
+        <p className="text-meta text-ink-2">{occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"}</p>
+      </div>
+      <ChipRow role="tablist" aria-label="Högtid" data-testid="occasion-tabs">
+        {(Object.keys(viewLabels) as View[]).map((entry) => (
+          <Chip key={entry} role="tab" aria-selected={view === entry} selected={view === entry} onClick={() => setView(entry)} data-testid={`occasion-tab-${entry}`}>
+            {viewLabels[entry]}
+          </Chip>
+        ))}
+      </ChipRow>
+
+      {paused ? (
+        <Notice>
+          Pausad: inget har försvunnit. Ta upp den igen när du vill fortsätta.
+          <span className="mt-2 block">
+            <Button variant="compact-primary" onClick={() => onChange({ ...occasion, status: "planning" })} data-testid="occasion-resume">
+              Fortsätt planera
+            </Button>
+          </span>
+        </Notice>
+      ) : null}
+
+      {view === "dishes" ? (
+        <>
+          <section className={cardClasses}>
+            <GuestsStepper guests={occasion.guests} disabled={!editable || paused} onChange={(guests) => onChange({ ...occasion, guests })} />
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor="occasion-day">Dag</FieldLabel>
+              <Input id="occasion-day" type="date" value={occasion.date ?? ""} disabled={!editable || paused} onChange={(event) => onChange({ ...occasion, date: isDate(event.target.value) ? event.target.value : null })} />
+            </div>
+          </section>
+          {kind.courses.map((course) => (
+            <section key={course} className="flex flex-col gap-2" aria-labelledby={`course-${course}`} data-testid={`course-${course}`}>
+              <h3 id={`course-${course}`} className="text-section-label text-ink-2">
+                {courses[course].label}
+              </h3>
+              <ul className="flex flex-col rounded-lg bg-surface">
+                {dishesOf(occasion, course).map((dish) => (
+                  <li key={dish.id} className="flex min-h-14 flex-col gap-1 border-t border-hairline px-4 py-2 first:border-t-0">
+                    <span className="flex items-center gap-2">
+                      <Link href={`/recept/${dish.recipeId}`} className="min-w-0 flex-1 truncate text-row-title text-ink">
+                        {dish.title}
+                      </Link>
+                      {editable && !paused ? (
+                        <button
+                          type="button"
+                          aria-label={`Ta bort ${dish.title}`}
+                          data-testid="dish-remove"
+                          className="flex size-tap shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-hairline"
+                          onClick={() => {
+                            onChange(withoutDish(occasion, dish.id));
+                            setRemoved(dish);
+                          }}
+                        >
+                          <TrashIcon size={20} />
+                        </button>
+                      ) : null}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2 text-meta text-ink-2">
+                      <span data-testid="dish-portions">{portionsText(occasion, dish)}</span>
+                      {editable && !paused ? (
+                        <select
+                          aria-label={`Mängd per gäst för ${dish.title}`}
+                          value={dish.perGuest}
+                          onChange={(event) => onChange(changeDish(occasion, dish.id, { perGuest: Number(event.target.value) }))}
+                          className="h-8 rounded-md border border-border bg-surface px-2 text-meta text-ink"
+                        >
+                          {[...new Set([...perGuestChoices, dish.perGuest])]
+                            .sort((a, b) => a - b)
+                            .map((choice) => (
+                              <option key={choice} value={choice}>
+                                {`${String(choice).replace(".", ",")} per gäst`}
+                              </option>
+                            ))}
+                        </select>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+                {dishesOf(occasion, course).length === 0 ? <li className="px-4 py-3 text-meta text-ink-3">Inget här än</li> : null}
+              </ul>
+              {editable && !paused ? (
+                <Button variant="secondary" fullWidth onClick={() => setPicking(course)} data-testid={`add-${course}`}>
+                  <PlusIcon size={20} />
+                  Lägg till rätt
+                </Button>
+              ) : null}
+            </section>
+          ))}
+          {removed ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-mint px-4 py-2" role="status" data-testid="dish-removed">
+              <span className="text-body text-mint-ink">Tog bort {removed.title}.</span>
+              <Button
+                variant="compact"
+                onClick={() => {
+                  onChange({ ...occasion, dishes: [...occasion.dishes, removed] });
+                  setRemoved(null);
+                }}
+                data-testid="dish-undo"
+              >
+                Ångra
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {view === "list" ? <ShoppingView occasion={occasion} byId={byId} names={names} onChange={onChange} /> : null}
+      {view === "cook" ? <CookView occasion={occasion} today={today} editable={editable && !paused} onChange={onChange} /> : null}
+
+      <section className="flex flex-col gap-2 border-t border-hairline pt-4">
+        {!paused && occasion.status === "planning" ? (
+          <>
+            <Button variant="secondary" fullWidth onClick={() => onChange({ ...occasion, status: "locked" })} data-testid="occasion-lock">
+              <LockIcon size={20} />
+              Lås planen
+            </Button>
+            <Button variant="quiet" fullWidth onClick={() => onChange({ ...occasion, status: "paused" })} data-testid="occasion-pause">
+              Pausa
+            </Button>
+          </>
+        ) : null}
+        {occasion.status === "locked" ? (
+          <>
+            <p className="text-meta text-ink-2">Låst: rätter och portioner ligger fast. Inköpslistan och lagningslistan finns kvar att bocka av.</p>
+            <Button variant="secondary" fullWidth onClick={() => onChange({ ...occasion, status: "planning" })} data-testid="occasion-unlock">
+              <LockOpenIcon size={20} />
+              Lås upp
+            </Button>
+          </>
+        ) : null}
+        {asking ? (
+          <div className="flex flex-col gap-2" data-testid="occasion-delete-ask">
+            <p className="text-body text-ink">Ta bort {occasion.name}? Receptten finns kvar.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Button variant="secondary" onClick={() => setAsking(false)}>
+                Behåll
+              </Button>
+              <Button variant="danger-confirm" onClick={onDelete} data-testid="occasion-delete-yes">
+                Ta bort
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="danger" fullWidth onClick={() => setAsking(true)} data-testid="occasion-delete">
+            Ta bort högtiden
+          </Button>
+        )}
+      </section>
+
+      <RecipePicker
+        open={picking !== null}
+        course={picking}
+        type={occasion.type}
+        recipes={recipes}
+        onClose={() => setPicking(null)}
+        onPick={(recipe) => {
+          if (picking) onChange(withDish(occasion, recipe, picking));
+          setRemoved(null);
+        }}
+        taken={new Set(occasion.dishes.map((dish) => dish.recipeId))}
+      />
+    </div>
+  );
+}
+
+/** "Lägg till rätt": the household's recipes, the ones that fit the feast first, never any hidden. */
+function RecipePicker({
+  open,
+  course,
+  type,
+  recipes,
+  taken,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  course: Course | null;
+  type: OccasionType;
+  recipes: readonly ListRecipe[];
+  taken: ReadonlySet<string>;
+  onClose: () => void;
+  onPick: (recipe: ListRecipe) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const sorted = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    const list = recipes.filter((recipe) => text === "" || recipe.title.toLowerCase().includes(text));
+    return [...list.filter((recipe) => fitsFeast(type, recipe.title)), ...list.filter((recipe) => !fitsFeast(type, recipe.title))].slice(0, 100);
+  }, [recipes, query, type]);
+  return (
+    <Sheet open={open} onClose={onClose} title={course ? `Lägg till: ${courses[course].label}` : "Lägg till rätt"} closeLabel="Klar">
+      <div className="flex flex-col gap-3">
+        <Input aria-label="Sök recept" placeholder="Sök recept" value={query} onChange={(event) => setQuery(event.target.value)} data-testid="picker-search" />
+        {recipes.length === 0 ? (
+          <p className="text-body text-ink-2">
+            Du har inga recept än. <Link href="/recept" className="font-semibold underline">Öppna Recept</Link> och lägg till några.
+          </p>
+        ) : null}
+        <ul className="flex flex-col rounded-lg bg-surface" data-testid="picker-list">
+          {sorted.map((recipe) => {
+            const feasts = feastsOf(recipe.title);
+            const isTaken = taken.has(recipe.id);
+            return (
+              <li key={recipe.id} className="flex min-h-14 items-center gap-2 border-t border-hairline py-1.5 pr-1 pl-4 first:border-t-0">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-row-title text-ink">{recipe.title}</span>
+                  {fitsFeast(type, recipe.title) ? <span className="text-badge text-accent">Passar {kindOf(type).label.toLowerCase()}</span> : feasts.length > 0 ? <span className="text-badge text-ink-3">Passar {feasts.map((id) => kindOf(id).label.toLowerCase()).join(", ")}</span> : null}
+                </span>
+                <button
+                  type="button"
+                  aria-label={isTaken ? `${recipe.title} finns redan, lägg till igen` : `Lägg till ${recipe.title}`}
+                  onClick={() => onPick(recipe)}
+                  className="flex size-tap shrink-0 items-center justify-center rounded-md text-accent hover:bg-hairline"
+                >
+                  {isTaken ? <CheckIcon size={22} /> : <PlusIcon size={22} />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Sheet>
+  );
+}
+
+function ShoppingView({ occasion, byId, names, onChange }: { occasion: Occasion; byId: ReadonlyMap<string, ListRecipe>; names: Readonly<Record<string, string>>; onChange: (occasion: Occasion) => void }) {
+  const { lines, missing } = useMemo(() => shoppingList(occasion, byId, names), [occasion, byId, names]);
+  const left = lines.filter((line) => !line.checked).length;
+  return (
+    <section className="flex flex-col gap-3" data-testid="occasion-shopping">
+      <p className="text-meta text-ink-2" data-testid="shopping-count">
+        {lines.length === 0 ? "Lägg till rätter så räknas inköpslistan ut för dina gäster." : `${left} av ${lines.length} kvar att köpa, för ${occasion.guests} gäster. Det här är bara det här bordet, inte veckans lista.`}
+      </p>
+      {missing.length > 0 ? <Notice role="status">Recepten finns inte längre: {missing.join(", ")}.</Notice> : null}
+      <ul className="flex flex-col rounded-lg bg-surface">
+        {lines.map((line) => (
+          <li key={line.key} className="border-t border-hairline first:border-t-0">
+            <button type="button" aria-pressed={line.checked} onClick={() => onChange(toggleChecked(occasion, line.key))} className="flex min-h-14 w-full items-center gap-3 py-1.5 pr-4 pl-4 text-left" data-testid="shopping-line">
+              <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${line.checked ? "border-accent bg-accent text-on-accent" : "border-border bg-surface text-transparent"}`}>
+                <CheckIcon size={16} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`truncate text-row-title ${line.checked ? "text-ink-3 line-through" : "text-ink"}`}>{line.label}</span>
+                <span className="truncate text-meta text-ink-2">{line.from.join(", ")}</span>
+              </span>
+              {line.amount ? <span className={`text-body whitespace-nowrap ${line.checked ? "text-ink-3" : "text-ink-2"}`}>{line.amount}</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {occasion.checked.length > 0 ? (
+        <Button variant="quiet" fullWidth onClick={() => onChange({ ...occasion, checked: [] })} data-testid="shopping-reset">
+          Bocka av allt igen
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
+function CookView({ occasion, today, editable, onChange }: { occasion: Occasion; today: string; editable: boolean; onChange: (occasion: Occasion) => void }) {
+  const plan = prepPlan(occasion);
+  return (
+    <section className="flex flex-col gap-4" data-testid="occasion-cook">
+      {plan.length === 0 ? <p className="text-meta text-ink-2">Lägg till rätter så ordnas de här efter när de ska lagas.</p> : <p className="text-meta text-ink-2">Det som kan göras i förväg först. Välj när varje rätt lagas.</p>}
+      {plan.map((day) => (
+        <div key={day.days} className="flex flex-col gap-2" data-testid="cook-day">
+          <h3 className="text-section-label text-ink-2">
+            {prepDaysText(day.days)}
+            {day.date ? `, ${dateText(day.date)}${daysUntil(day.date, today) < 0 ? " (har varit)" : ""}` : ""}
+          </h3>
+          <ul className="flex flex-col rounded-lg bg-surface">
+            {day.dishes.map((dish) => (
+              <li key={dish.id} className="flex min-h-14 items-center gap-2 border-t border-hairline px-4 py-2 first:border-t-0">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <Link href={`/recept/${dish.recipeId}`} className="truncate text-row-title text-ink">
+                    {dish.title}
+                  </Link>
+                  <span className="text-meta text-ink-2">
+                    {courses[dish.course].label}, {portionsText(occasion, dish)}
+                  </span>
+                </span>
+                {editable ? (
+                  <select
+                    aria-label={`När ${dish.title} lagas`}
+                    value={dish.prepDays}
+                    onChange={(event) => onChange(changeDish(occasion, dish.id, { prepDays: Number(event.target.value) }))}
+                    className="h-9 rounded-md border border-border bg-surface px-2 text-meta text-ink"
+                  >
+                    {[...new Set([...prepDayChoices, dish.prepDays])]
+                      .sort((a, b) => a - b)
+                      .map((choice) => (
+                        <option key={choice} value={choice}>
+                          {prepDaysText(choice)}
+                        </option>
+                      ))}
+                  </select>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}

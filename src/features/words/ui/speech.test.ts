@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pickVoice, resetSpeech, speak, speechProblem } from "./speech";
+import { pickVoice, resetSpeech, speak, speechProblem, startWaitMs } from "./speech";
 
 const voice = (lang: string, name = lang) => ({ lang, name });
 
@@ -86,5 +86,28 @@ describe("speak", () => {
     expect(speechProblem()).toBeNull();
     spoken[0]!.onerror?.({ error: "audio-busy" } as SpeechSynthesisErrorEvent);
     expect(speechProblem()).toMatch(/Det gick inte att läsa upp/);
+  });
+
+  it("tries once more without a chosen voice when nothing starts, and then says to check the volume", () => {
+    vi.useFakeTimers();
+    speak("el agua", "es");
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0]!.voice).toBe(voices[0]);
+    vi.advanceTimersByTime(startWaitMs + 10);
+    expect(spoken).toHaveLength(2);
+    expect(spoken[1]!.voice).toBeNull();
+    expect(speechProblem()).toBeNull();
+    vi.advanceTimersByTime(startWaitMs + 10);
+    expect(spoken).toHaveLength(2);
+    expect(speechProblem()).toMatch(/Kontrollera att ljudet är på/);
+  });
+
+  it("is content when the reading starts", () => {
+    vi.useFakeTimers();
+    speak("el agua", "es");
+    (spoken[0] as unknown as { onstart: () => void }).onstart();
+    vi.advanceTimersByTime(startWaitMs * 2);
+    expect(spoken).toHaveLength(1);
+    expect(speechProblem()).toBeNull();
   });
 });
