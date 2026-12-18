@@ -119,7 +119,7 @@ function Crop({ box }: { box: ClosedBox }) {
     return (
       <span className={frame} aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+        <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       </span>
     );
   }
@@ -128,7 +128,7 @@ function Crop({ box }: { box: ClosedBox }) {
     <span className={frame} aria-hidden="true">
       <span className="relative block max-h-full max-w-full overflow-hidden" style={{ aspectRatio: crop.aspect, height: crop.aspect < 1 ? "100%" : undefined, width: crop.aspect >= 1 ? "100%" : undefined }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" loading="lazy" className="absolute max-w-none" style={{ left: crop.left, top: crop.top, width: crop.width, height: crop.height }} />
+        <img src={src} alt="" loading="lazy" decoding="async" className="absolute max-w-none" style={{ left: crop.left, top: crop.top, width: crop.width, height: crop.height }} />
       </span>
     </span>
   );
