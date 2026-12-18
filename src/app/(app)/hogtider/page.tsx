@@ -8,6 +8,7 @@ import { getIngredientNames } from "@/features/catalog/server";
 import { getOccasions, OccasionsDataError } from "@/features/occasions/server";
 import { OccasionsScreen } from "@/features/occasions/ui/occasions-screen";
 import { listRecipeRows, RecipeDataError } from "@/features/recipes/server";
+import { dishKind } from "@/lib/dish-kind";
 
 export const metadata: Metadata = { title: "Högtider" };
 
@@ -41,6 +42,8 @@ async function OccasionsContent() {
   const recipes = rows.map((row) => ({
     id: row.id,
     title: row.title,
+    imageUrl: row.imageUrl,
+    dish: dishKind(row.title, row.lines.map((line) => line.originalText)),
     originalServings: row.originalServings,
     lines: row.lines.map((line) => ({ ingredientId: line.ingredientId, amount: line.amount, unit: line.unit, isVague: line.isVague, originalText: line.originalText })),
   }));

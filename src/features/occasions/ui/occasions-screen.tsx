@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { FieldLabel, Input } from "@/components/field";
-import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon, UsersIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { RecipeImage } from "@/components/recipe-image";
 import { Sheet } from "@/components/sheet";
 import { errorMessages, type Result } from "@/lib/errors";
 import { useOption } from "@/lib/use-option";
@@ -69,7 +70,7 @@ export type OccasionsApi = {
 const serverApi: OccasionsApi = { load: loadOccasions, save: saveOccasionChange, remove: deleteOccasion };
 
 /** How often another member's changes are fetched while the page is open. */
-const refreshMs = 20_000;
+const refreshMs = 10_000;
 
 export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { recipes: readonly ListRecipe[]; names: Readonly<Record<string, string>>; initial: readonly Occasion[]; api?: OccasionsApi }) {
   const enabled = useOption("occasions");
@@ -237,13 +238,22 @@ export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { 
         {occasions.map((occasion) => (
           <li key={occasion.id}>
             <button type="button" onClick={() => setOpenId(occasion.id)} className={`${cardClasses} w-full text-left ${occasion.status === "paused" ? "opacity-70" : ""}`} data-testid="occasion-card">
-              <span className="flex items-center justify-between gap-2">
-                <span className="text-row-title font-semibold text-ink">{occasion.name}</span>
-                <span className="rounded-pill bg-fill px-2.5 py-0.5 text-meta font-semibold text-ink-2">{statusLabels[occasion.status]}</span>
+              <span className="flex items-center gap-3">
+                <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-mint text-[1.75rem]">
+                  {kindOf(occasion.type).emoji}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-row-title font-semibold text-ink">{occasion.name}</span>
+                    <span className="shrink-0 rounded-pill bg-fill px-2.5 py-0.5 text-meta font-semibold text-ink-2">{statusLabels[occasion.status]}</span>
+                  </span>
+                  <span className="text-meta text-ink-2">{occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"}</span>
+                  <span className="text-meta text-ink-2">
+                    {occasion.guests} gäster · {occasion.dishes.length} {occasion.dishes.length === 1 ? "rätt" : "rätter"}
+                  </span>
+                </span>
               </span>
-              <span className="text-meta text-ink-2">
-                {occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"} · {occasion.guests} gäster · {occasion.dishes.length} rätter
-              </span>
+              <Growing occasion={occasion} />
             </button>
           </li>
         ))}
@@ -317,6 +327,54 @@ function NewOccasionSheet({ open, today, onClose, onCreate }: { open: boolean; t
   );
 }
 
+/** How far the table has come: a bar with a tick for each part that has a dish, and in words which parts are still empty. */
+function Growing({ occasion }: { occasion: Occasion }) {
+  const parts = kindOf(occasion.type).courses;
+  const filled = parts.filter((course) => dishesOf(occasion, course).length > 0);
+  const empty = parts.filter((course) => dishesOf(occasion, course).length === 0);
+  return (
+    <span className="flex flex-col gap-1" data-testid="occasion-growing">
+      <span aria-hidden="true" className="flex gap-1">
+        {parts.map((course) => (
+          <span key={course} className={`h-2 flex-1 rounded-pill ${dishesOf(occasion, course).length > 0 ? "bg-accent" : "bg-fill"}`} />
+        ))}
+      </span>
+      <span className="text-meta text-ink-2">
+        {filled.length} av {parts.length} delar har rätter{empty.length > 0 && filled.length > 0 ? `. Saknas: ${empty.map((course) => courses[course].label.toLowerCase()).join(", ")}` : ""}
+      </span>
+    </span>
+  );
+}
+
+/** The top of an occasion: its feast, the days left and who is coming, in one warm card. */
+function Hero({ occasion, today }: { occasion: Occasion; today: string }) {
+  const days = occasion.date ? daysUntil(occasion.date, today) : null;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg bg-mint p-4" data-testid="occasion-hero">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-[2rem]">
+          {kindOf(occasion.type).emoji}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className="truncate text-section-title text-mint-ink">{occasion.name}</h2>
+          <p className="text-meta text-mint-ink">{occasion.date ? dateText(occasion.date) : "Inget datum än"}</p>
+        </div>
+        {days !== null && days >= 0 ? (
+          <div className="flex shrink-0 flex-col items-center rounded-lg bg-surface px-3 py-1.5" data-testid="occasion-countdown">
+            <span className="text-[1.5rem] leading-7 font-semibold tabular-nums text-ink">{days}</span>
+            <span className="text-badge text-ink-2">{days === 1 ? "dag kvar" : "dagar kvar"}</span>
+          </div>
+        ) : null}
+      </div>
+      <Growing occasion={occasion} />
+      <p className="flex items-center gap-1.5 text-meta text-mint-ink" data-testid="occasion-shared">
+        <UsersIcon size={16} />
+        Hela hushållet ser och kan ändra planen. Det ni lägger till dyker upp hos alla inom några sekunder.
+      </p>
+    </section>
+  );
+}
+
 function GuestsStepper({ guests, onChange, disabled = false }: { guests: number; onChange: (guests: number) => void; disabled?: boolean }) {
   const button = "flex size-tap items-center justify-center rounded-full bg-fill text-ink disabled:opacity-40";
   return (
@@ -374,10 +432,7 @@ function OccasionView({
           {statusLabels[occasion.status]}
         </span>
       </div>
-      <div className="flex flex-col gap-1">
-        <h2 className="text-section-title text-ink">{occasion.name}</h2>
-        <p className="text-meta text-ink-2">{occasion.date ? `${dateText(occasion.date)}, ${untilText(occasion.date, today)}` : "Inget datum än"}</p>
-      </div>
+      <Hero occasion={occasion} today={today} />
       <ChipRow role="tablist" aria-label="Högtid" data-testid="occasion-tabs">
         {(Object.keys(viewLabels) as View[]).map((entry) => (
           <Chip key={entry} role="tab" aria-selected={view === entry} selected={view === entry} onClick={() => setView(entry)} data-testid={`occasion-tab-${entry}`}>
@@ -408,13 +463,18 @@ function OccasionView({
           </section>
           {kind.courses.map((course) => (
             <section key={course} className="flex flex-col gap-2" aria-labelledby={`course-${course}`} data-testid={`course-${course}`}>
-              <h3 id={`course-${course}`} className="text-section-label text-ink-2">
+              <h3 id={`course-${course}`} className="flex items-center gap-2 text-row-title font-semibold text-ink">
+                <span aria-hidden="true" className="text-[1.25rem]">
+                  {courses[course].emoji}
+                </span>
                 {courses[course].label}
+                <span aria-hidden="true" className="rounded-pill bg-fill px-2 py-0.5 text-badge font-semibold text-ink-2">{dishesOf(occasion, course).length}</span>
               </h3>
               <ul className="flex flex-col rounded-lg bg-surface">
                 {dishesOf(occasion, course).map((dish) => (
                   <li key={dish.id} className="flex min-h-14 flex-col gap-1 border-t border-hairline px-4 py-2 first:border-t-0">
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-3">
+                      <RecipeImage src={byId.get(dish.recipeId ?? "")?.imageUrl ?? null} dish={byId.get(dish.recipeId ?? "")?.dish} title={dish.title} artSize={32} className="size-11 shrink-0 rounded-[10px]" />
                       {dish.recipeId ? (
                         <Link href={`/recept/${dish.recipeId}`} className="min-w-0 flex-1 truncate text-row-title text-ink">
                           {dish.title}
@@ -458,7 +518,11 @@ function OccasionView({
                     </span>
                   </li>
                 ))}
-                {dishesOf(occasion, course).length === 0 ? <li className="px-4 py-3 text-meta text-ink-3">Inget här än</li> : null}
+                {dishesOf(occasion, course).length === 0 ? (
+                  <li className="px-4 py-4 text-meta text-ink-3">
+                    {editable && !paused ? `Här kan ${courses[course].label.toLowerCase()} stå. Tryck på Lägg till rätt.` : "Inget här"}
+                  </li>
+                ) : null}
               </ul>
               {editable && !paused ? (
                 <Button variant="secondary" fullWidth onClick={() => setPicking(course)} data-testid={`add-${course}`}>
@@ -583,7 +647,8 @@ function RecipePicker({
             const feasts = feastsOf(recipe.title);
             const isTaken = taken.has(recipe.id);
             return (
-              <li key={recipe.id} className="flex min-h-14 items-center gap-2 border-t border-hairline py-1.5 pr-1 pl-4 first:border-t-0">
+              <li key={recipe.id} className="flex min-h-14 items-center gap-3 border-t border-hairline py-1.5 pr-1 pl-3 first:border-t-0">
+                <RecipeImage src={recipe.imageUrl ?? null} dish={recipe.dish} title={recipe.title} artSize={32} className="size-11 shrink-0 rounded-[10px]" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-row-title text-ink">{recipe.title}</span>
                   {fitsFeast(type, recipe.title) ? <span className="text-badge text-accent">Passar {kindOf(type).label.toLowerCase()}</span> : feasts.length > 0 ? <span className="text-badge text-ink-3">Passar {feasts.map((id) => kindOf(id).label.toLowerCase()).join(", ")}</span> : null}
@@ -610,6 +675,11 @@ function ShoppingView({ occasion, byId, names, onChange }: { occasion: Occasion;
   const left = lines.filter((line) => !line.checked).length;
   return (
     <section className="flex flex-col gap-3" data-testid="occasion-shopping">
+      {lines.length > 0 ? (
+        <div aria-hidden="true" className="h-2.5 overflow-hidden rounded-pill bg-fill">
+          <div className="h-full rounded-pill bg-accent transition-[width]" style={{ width: `${((lines.length - left) / lines.length) * 100}%` }} />
+        </div>
+      ) : null}
       <p className="text-meta text-ink-2" data-testid="shopping-count">
         {lines.length === 0 ? "Lägg till rätter så räknas inköpslistan ut för dina gäster." : `${left} av ${lines.length} kvar att köpa, för ${occasion.guests} gäster. Det här är bara det här bordet, inte veckans lista.`}
       </p>
