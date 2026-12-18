@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { SpeakerIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import type { WordLanguage } from "../domain/words";
-import { speak, speechAvailable, speechProblem, subscribeSpeechProblem, warmVoices } from "./speech";
+import { speak, speechAvailable, speechProblem, speechStatus, subscribeSpeechProblem, warmVoices } from "./speech";
 
 const noopSubscribe = () => () => {};
 
@@ -31,10 +31,16 @@ export function SpeakButton({ word, language, className = "" }: { word: string; 
 /** What went wrong with the last reading (no voice for the language, no sound): one note for all the buttons of the screen. */
 export function SpeechNote() {
   const problem = useSyncExternalStore(subscribeSpeechProblem, speechProblem, () => null);
-  if (!problem) return null;
+  const status = useSyncExternalStore(subscribeSpeechProblem, speechStatus, () => null);
+  if (!problem && !status) return null;
   return (
-    <div data-testid="words-speech-note">
-      <Notice role="status">{problem}</Notice>
+    <div data-testid="words-speech-note" className="flex flex-col gap-1">
+      {problem ? <Notice role="status">{problem}</Notice> : null}
+      {status ? (
+        <p className="text-meta text-ink-2" data-testid="words-speech-status">
+          {status}
+        </p>
+      ) : null}
     </div>
   );
 }
