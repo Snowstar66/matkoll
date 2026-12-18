@@ -21,6 +21,10 @@ import {
   withDish,
   withoutDish,
   writeOccasions,
+  courseWarning,
+  dishAdvice,
+  keepsWell,
+  spoilsFast,
 } from "./occasions";
 
 beforeEach(() => localStorage.clear());
@@ -200,5 +204,41 @@ describe("own items and taken off lines", () => {
     expect(shoppingList(cleared, recipesMap, names).lines).toHaveLength(lines.length);
     const done = withoutTicked(occasion, [lines[0]!.key, lines[1]!.key]);
     expect(shoppingList(done, recipesMap, names).lines).toHaveLength(lines.length - 2);
+  });
+});
+
+describe("advice on the amounts", () => {
+  const base = () => newOccasion({ type: "jul", date: "2026-12-24", guests: 8 });
+  const add = (occasion: ReturnType<typeof base>, title: string, course: "varmt" | "tillbehor") => withDish(occasion, { id: title, title }, course);
+
+  it("tells dishes that keep from dishes that are best eaten at once", () => {
+    expect(keepsWell({ title: "Köttbullar" })).toBe(true);
+    expect(keepsWell({ title: "Grönsallad" })).toBe(false);
+    expect(spoilsFast({ title: "Potatisgratäng" })).toBe(true);
+    expect(spoilsFast({ title: "Gravad lax med sås" })).toBe(false);
+  });
+
+  it("suggests more of a dish that keeps, so the rest can be saved for the day after", () => {
+    const occasion = add(base(), "Köttbullar", "varmt");
+    const dish = occasion.dishes[0]!;
+    expect(dishAdvice(occasion, dish)?.kind).toBe("keeps");
+    const more = changeDish(occasion, dish.id, { perGuest: 1.5 });
+    expect(dishAdvice(more, more.dishes[0]!)).toBeNull();
+  });
+
+  it("warns against buying much of a dish that is best eaten at once, when many dishes are planned", () => {
+    let occasion = add(base(), "Potatisgratäng", "tillbehor");
+    const gratin = occasion.dishes[0]!;
+    occasion = changeDish(occasion, gratin.id, { perGuest: 1 });
+    expect(dishAdvice(occasion, occasion.dishes[0]!)).toBeNull();
+    for (const title of ["Sill", "Skinka", "Köttbullar"]) occasion = add(occasion, title, "varmt");
+    expect(dishAdvice(occasion, occasion.dishes[0]!)?.kind).toBe("fresh");
+  });
+
+  it("warns when one part of the table adds up to much more than the guests eat", () => {
+    let occasion = add(base(), "Skinka", "varmt");
+    expect(courseWarning(occasion, "varmt")).toBeNull();
+    for (const title of ["Köttbullar", "Revbensspjäll", "Prinskorv"]) occasion = add(occasion, title, "varmt");
+    expect(courseWarning(occasion, "varmt")).toContain("16 portioner för 8 gäster");
   });
 });

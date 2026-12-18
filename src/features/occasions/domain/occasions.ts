@@ -76,7 +76,7 @@ export type Occasion = {
 export const maxOccasions = 20;
 export const maxDishes = 80;
 export const maxGuests = 200;
-export const perGuestChoices = [0.25, 0.5, 0.75, 1] as const;
+export const perGuestChoices = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
 export const prepDayChoices = [0, 1, 2, 3, 7] as const;
 
 /** A new id, always a uuid: the database keeps the occasions and their dishes under it. */
@@ -252,6 +252,42 @@ export const portionsText = (occasion: Occasion, dish: OccasionDish) => {
   const portions = portionsOf(occasion, dish);
   return `${portions} ${portions === 1 ? "portion" : "portioner"}`;
 };
+
+// Advice on the amounts ---------------------------------------------------------------------------------------------------
+
+const keepsWords = ["köttbullar", "skinka", "sill", "gravad", "rimmad", "revbensspjäll", "leverpastej", "rödkål", "sylt", "knäck", "kaka", "kakor", "pepparkak", "godis", "choklad", "ost", "korv", "prinskorv", "lax", "pastej", "inlagd", "saft"];
+const freshWords = ["sallad", "sås", "gräddfil", "hollandaise", "tartar", "toast", "soufflé", "gratäng", "fräst", "stekt", "kräft", "räkor", "skaldjur", "mousse", "glass", "vispad", "grädde", "fisk"];
+
+/** A dish that keeps well, so extra can be saved for the day after ("köttbullar", "skinka", "sill", sweets). */
+export const keepsWell = (dish: Pick<OccasionDish, "title">) => keepsWords.some((word) => dish.title.toLowerCase().includes(word)) && !spoilsFast(dish);
+
+/** A dish that is best eaten at once, so it should not be bought for much more than the guests will eat. */
+export const spoilsFast = (dish: Pick<OccasionDish, "title">) => freshWords.some((word) => dish.title.toLowerCase().includes(word)) && !keepsWords.some((word) => dish.title.toLowerCase().includes(word));
+
+/** More than this per guest of one part of the table (all its dishes together) is a lot; food is thrown away. */
+export const manyPerGuest = 1.5;
+
+/** What the guests are served of a part of the table, per guest, all its dishes together. */
+export const perGuestOfCourse = (occasion: Occasion, course: Course) => dishesOf(occasion, course).reduce((sum, dish) => sum + dish.perGuest, 0);
+
+/** A warning when a part of the table adds up to much more than the guests eat, or `null`. */
+export function courseWarning(occasion: Occasion, course: Course): string | null {
+  const total = perGuestOfCourse(occasion, course);
+  if (total <= manyPerGuest) return null;
+  const portions = Math.round(total * occasion.guests);
+  return `${courses[course].label} blir ${portions} portioner för ${occasion.guests} gäster (${String(Math.round(total * 100) / 100).replace(".", ",")} per gäst). Det är mycket: minska en rätt så blir det inte mat över.`;
+}
+
+/**
+ * A tip for a dish, or `null`: a dish that keeps can be made larger to be saved for the day after; one that is best eaten at
+ * once should not be bought for much more than the guests will eat, with several other dishes on the table.
+ */
+export function dishAdvice(occasion: Occasion, dish: OccasionDish): { kind: "keeps" | "fresh"; text: string } | null {
+  if (keepsWell(dish) && dish.perGuest < 1) return { kind: "keeps", text: "Håller sig bra. Vill alla ha mer, öka mängden: resten kan sparas till dagen efter." };
+  const others = occasion.dishes.length - 1;
+  if (spoilsFast(dish) && dish.perGuest >= 1 && others >= 3) return { kind: "fresh", text: "Smakar bäst direkt. Med så många andra rätter blir det lätt över: köp inte för mycket." };
+  return null;
+}
 
 // Which recipes fit which feast -----------------------------------------------------------------------------------------
 
