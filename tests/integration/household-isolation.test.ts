@@ -43,6 +43,7 @@ type Seed = {
   placeId: string;
   thingPhotoId: string;
   thingItemId: string;
+  occasionId: string;
 };
 
 type Coverage = {
@@ -175,6 +176,10 @@ const coverage: Record<IsolatedTable, Coverage> = {
   store_offer: {
     row: (s) => ({ store_id: s.storeId, week_start: "2026-10-26", label: "Havets Laxfilé", name: "laxfilé", section: "Kött och fisk", source: "link" }),
   },
+  // Högtider: a feast, a recipe on its table and a ticked line of its shopping list.
+  occasion: { row: () => ({ type: "jul", name: "Julbordet", guests: 8 }) },
+  occasion_dish: { row: (s) => ({ occasion_id: s.occasionId, recipe_id: s.recipeId, title: "Sillsallad", course: "kallt", per_guest: 0.4 }) },
+  occasion_check: { row: (s) => ({ occasion_id: s.occasionId, line_key: "i:11111111-1111-4111-8111-111111111111:g" }) },
   // Story 24.1: a note to the others in the household (the author and household come from the session).
   household_note: { row: () => ({ text: "Sugen på fisksoppa idag, kan du handla?", mood: "love", actions: [{ kind: "list" }] }) },
   // Basvaror: one staple the household always has (the defaults have no maker; this one is a's).
@@ -224,6 +229,9 @@ const seedOrder: IsolatedTable[] = [
   "thing_item",
   "thing_change",
   "household_note",
+  "occasion",
+  "occasion_dish",
+  "occasion_check",
   "household_staple",
   "food_profile",
   "household_week_agent_settings",
@@ -363,6 +371,7 @@ async function seedAs(owner: Db, ownerId: string): Promise<{ ids: Map<IsolatedTa
     if (table === "thing_place") seed.placeId = row.id;
     if (table === "thing_photo") seed.thingPhotoId = row.id;
     if (table === "thing_item") seed.thingItemId = row.id;
+    if (table === "occasion") seed.occasionId = row.id;
   }
   return { ids, seed };
 }

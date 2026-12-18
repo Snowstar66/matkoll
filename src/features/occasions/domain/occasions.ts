@@ -45,7 +45,8 @@ export const statusLabels: Record<OccasionStatus, string> = { planning: "Planera
 /** One recipe on the table. The title is kept, so the list survives a recipe that is removed. */
 export type OccasionDish = {
   id: string;
-  recipeId: string;
+  /** The recipe, or `null` once it has been removed (the title stays). */
+  recipeId: string | null;
   title: string;
   course: Course;
   /** Portions of the recipe per guest. */
@@ -74,7 +75,16 @@ export const maxGuests = 200;
 export const perGuestChoices = [0.25, 0.5, 0.75, 1] as const;
 export const prepDayChoices = [0, 1, 2, 3, 7] as const;
 
-const newId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+/** A new id, always a uuid: the database keeps the occasions and their dishes under it. */
+export const newId = (): string =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+        const r = Math.floor(Math.random() * 16);
+        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+      });
+
+export const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 // Dates ----------------------------------------------------------------------------------------------------------------
 
@@ -276,7 +286,7 @@ export function shoppingList(occasion: Occasion, recipes: ReadonlyMap<string, Li
   const loose: ListLine[] = [];
   const missing: string[] = [];
   for (const dish of occasion.dishes) {
-    const recipe = recipes.get(dish.recipeId);
+    const recipe = dish.recipeId === null ? undefined : recipes.get(dish.recipeId);
     if (!recipe) {
       missing.push(dish.title);
       continue;
@@ -341,10 +351,10 @@ const isType = (value: unknown): value is OccasionType => occasionKinds.some((ki
 function readDish(value: unknown): OccasionDish | null {
   if (typeof value !== "object" || value === null) return null;
   const dish = value as Record<string, unknown>;
-  if (typeof dish.id !== "string" || typeof dish.recipeId !== "string" || typeof dish.title !== "string" || !isCourse(dish.course)) return null;
+  if (typeof dish.id !== "string" || !(dish.recipeId === null || typeof dish.recipeId === "string") || typeof dish.title !== "string" || !isCourse(dish.course)) return null;
   const perGuest = typeof dish.perGuest === "number" && dish.perGuest > 0 && dish.perGuest <= 5 ? dish.perGuest : courses[dish.course].perGuest;
   const prepDays = typeof dish.prepDays === "number" && Number.isInteger(dish.prepDays) && dish.prepDays >= 0 && dish.prepDays <= 30 ? dish.prepDays : 0;
-  return { id: dish.id, recipeId: dish.recipeId, title: dish.title.slice(0, 120), course: dish.course, perGuest, prepDays };
+  return { id: dish.id, recipeId: dish.recipeId as string | null, title: dish.title.slice(0, 120), course: dish.course, perGuest, prepDays };
 }
 
 /** An occasion as it was kept, or `null` for what is not one. */

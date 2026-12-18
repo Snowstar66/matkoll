@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/button";
 import { Chip, ChipRow } from "@/components/chip";
 import { FieldLabel, Input } from "@/components/field";
 import { CheckIcon, LockIcon, LockOpenIcon, MinusIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { Sheet } from "@/components/sheet";
+import { errorMessages, type Result } from "@/lib/errors";
 import { useOption } from "@/lib/use-option";
+import { deleteOccasion, loadOccasions, saveOccasionChange } from "../actions/occasions";
+import { diffOccasion, type OccasionChange } from "../domain/occasion-change";
 import {
   type Course,
   changeDish,
@@ -33,7 +36,10 @@ import {
   prepDayChoices,
   prepDaysText,
   prepPlan,
+  occasionsStorageKey,
   readOccasions,
+  isUuid,
+  newId,
   shoppingList,
   statusLabels,
   suggestedDate,
@@ -42,7 +48,6 @@ import {
   untilText,
   withDish,
   withoutDish,
-  writeOccasions,
   dishesOf,
 } from "../domain/occasions";
 
@@ -55,28 +60,133 @@ const viewLabels: Record<View, string> = { dishes: "Rätter", list: "Inköpslist
 
 const cardClasses = "flex flex-col gap-2 rounded-lg bg-surface p-4";
 
-export function OccasionsScreen({ recipes, names }: { recipes: readonly ListRecipe[]; names: Readonly<Record<string, string>> }) {
+/** How the screen reaches the household's occasions: the server actions, or stand-ins in a test. */
+export type OccasionsApi = {
+  load: () => Promise<Result<Occasion[]>>;
+  save: (change: OccasionChange) => Promise<Result<null>>;
+  remove: (id: string) => Promise<Result<null>>;
+};
+const serverApi: OccasionsApi = { load: loadOccasions, save: saveOccasionChange, remove: deleteOccasion };
+
+/** How often another member's changes are fetched while the page is open. */
+const refreshMs = 20_000;
+
+export function OccasionsScreen({ recipes, names, initial, api = serverApi }: { recipes: readonly ListRecipe[]; names: Readonly<Record<string, string>>; initial: readonly Occasion[]; api?: OccasionsApi }) {
   const enabled = useOption("occasions");
-  const [occasions, setOccasions] = useState<Occasion[]>([]);
+  const [occasions, setOccasions] = useState<Occasion[]>([...initial]);
   const [loaded, setLoaded] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [today, setToday] = useState("2000-01-01");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
+  const current = useRef(occasions);
+  const pending = useRef(0);
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+
+  const byId = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe])), [recipes]);
+
+  const apply = useCallback((next: Occasion[]) => {
+    current.current = next;
+    setOccasions(next);
+  }, []);
+
+  /** Fetches what the household has now; not while a change of ours is on its way. */
+  const refresh = useCallback(async () => {
+    if (pending.current > 0) return;
+    const answer = await api.load();
+    if (answer.ok && pending.current === 0) apply(answer.data);
+  }, [api, apply]);
+
+  /** Sends one piece of work to the database after the ones before it; a failure is said and the household's version fetched back. */
+  const enqueue = useCallback(
+    (work: () => Promise<Result<null>>) => {
+      pending.current += 1;
+      chain.current = chain.current.then(async () => {
+        try {
+          const answer = await work();
+          if (!answer.ok) {
+            setProblem(errorMessages[answer.error.code] ?? errorMessages.occasions_save_failed);
+            pending.current -= 1;
+            await refresh();
+            return;
+          }
+          setProblem(null);
+        } catch {
+          setProblem(errorMessages.occasions_save_failed);
+        }
+        pending.current = Math.max(0, pending.current - 1);
+      });
+    },
+    [refresh],
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOccasions(readOccasions());
     setToday(todayText());
     setLoaded(true);
   }, []);
 
-  const byId = useMemo(() => new Map(recipes.map((recipe) => [recipe.id, recipe])), [recipes]);
+  // Occasions kept on this device before they were the household's: moved up once, then forgotten here.
+  useEffect(() => {
+    const local = readOccasions();
+    if (local.length === 0) return;
+    const known = new Set(initial.map((entry) => entry.id));
+    const ids = new Set(recipes.map((recipe) => recipe.id));
+    const fresh = local.filter((entry) => !known.has(entry.id)).map((entry) => ({
+      ...entry,
+      id: isUuid(entry.id) ? entry.id : newId(),
+      dishes: entry.dishes.map((dish) => ({ ...dish, id: isUuid(dish.id) ? dish.id : newId(), recipeId: dish.recipeId !== null && ids.has(dish.recipeId) ? dish.recipeId : null })),
+    }));
+    for (const entry of fresh) {
+      const change = diffOccasion(null, entry);
+      if (change) enqueue(() => api.save(change));
+    }
+    enqueue(async () => {
+      try {
+        localStorage.removeItem(occasionsStorageKey);
+      } catch {
+        // Blocked storage: it is tried again next time and the rows are already there.
+      }
+      return { ok: true, data: null } as Result<null>;
+    });
+    if (fresh.length > 0) {
+      apply([...fresh, ...current.current]);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMoved(true);
+    }
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  function save(next: Occasion[]) {
-    setOccasions(next);
-    writeOccasions(next);
+  // Another member's changes: when the page comes back into view, and every so often while it is open.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const timer = setInterval(again, refreshMs);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [refresh]);
+
+  function create(occasion: Occasion) {
+    apply([occasion, ...current.current]);
+    const change = diffOccasion(null, occasion);
+    if (change) enqueue(() => api.save(change));
   }
-  const update = (occasion: Occasion) => save(occasions.map((entry) => (entry.id === occasion.id ? occasion : entry)));
+  const update = (occasion: Occasion) => {
+    const before = current.current.find((entry) => entry.id === occasion.id) ?? null;
+    apply(current.current.map((entry) => (entry.id === occasion.id ? occasion : entry)));
+    const change = diffOccasion(before, occasion);
+    if (change) enqueue(() => api.save(change));
+  };
+  const remove = (id: string) => {
+    apply(current.current.filter((entry) => entry.id !== id));
+    enqueue(() => api.remove(id));
+  };
 
   if (!loaded) return null;
   if (!enabled) {
@@ -96,6 +206,8 @@ export function OccasionsScreen({ recipes, names }: { recipes: readonly ListReci
   const open = occasions.find((entry) => entry.id === openId) ?? null;
   if (open) {
     return (
+      <>
+        {problem ? <Notice role="alert">{problem}</Notice> : null}
       <OccasionView
         occasion={open}
         recipes={recipes}
@@ -105,10 +217,11 @@ export function OccasionsScreen({ recipes, names }: { recipes: readonly ListReci
         onChange={update}
         onBack={() => setOpenId(null)}
         onDelete={() => {
-          save(occasions.filter((entry) => entry.id !== open.id));
+          remove(open.id);
           setOpenId(null);
         }}
       />
+      </>
     );
   }
 
@@ -117,6 +230,8 @@ export function OccasionsScreen({ recipes, names }: { recipes: readonly ListReci
       <p className="text-body text-ink-2">
         Planera ett julbord, påskbord eller midsommar för sig, utan veckodagar. Börja i god tid, pausa när du vill och ta upp det igen. När det är dags får du en egen inköpslista och en lagningslista.
       </p>
+      {moved ? <Notice role="status">Högtiderna som låg på den här enheten har flyttats till hushållet.</Notice> : null}
+      {problem ? <Notice role="alert">{problem}</Notice> : null}
       {occasions.length === 0 ? <p className="text-body text-ink-2">Du har ingen högtid än.</p> : null}
       <ul className="flex flex-col gap-3" data-testid="occasion-list">
         {occasions.map((occasion) => (
@@ -142,7 +257,7 @@ export function OccasionsScreen({ recipes, names }: { recipes: readonly ListReci
         today={today}
         onClose={() => setCreating(false)}
         onCreate={(occasion) => {
-          save([occasion, ...occasions]);
+          create(occasion);
           setCreating(false);
           setOpenId(occasion.id);
         }}
@@ -300,9 +415,13 @@ function OccasionView({
                 {dishesOf(occasion, course).map((dish) => (
                   <li key={dish.id} className="flex min-h-14 flex-col gap-1 border-t border-hairline px-4 py-2 first:border-t-0">
                     <span className="flex items-center gap-2">
-                      <Link href={`/recept/${dish.recipeId}`} className="min-w-0 flex-1 truncate text-row-title text-ink">
-                        {dish.title}
-                      </Link>
+                      {dish.recipeId ? (
+                        <Link href={`/recept/${dish.recipeId}`} className="min-w-0 flex-1 truncate text-row-title text-ink">
+                          {dish.title}
+                        </Link>
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate text-row-title text-ink">{dish.title}</span>
+                      )}
                       {editable && !paused ? (
                         <button
                           type="button"
@@ -420,7 +539,7 @@ function OccasionView({
           if (picking) onChange(withDish(occasion, recipe, picking));
           setRemoved(null);
         }}
-        taken={new Set(occasion.dishes.map((dish) => dish.recipeId))}
+        taken={new Set(occasion.dishes.flatMap((dish) => (dish.recipeId ? [dish.recipeId] : [])))}
       />
     </div>
   );
@@ -535,9 +654,13 @@ function CookView({ occasion, today, editable, onChange }: { occasion: Occasion;
             {day.dishes.map((dish) => (
               <li key={dish.id} className="flex min-h-14 items-center gap-2 border-t border-hairline px-4 py-2 first:border-t-0">
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <Link href={`/recept/${dish.recipeId}`} className="truncate text-row-title text-ink">
-                    {dish.title}
-                  </Link>
+                  {dish.recipeId ? (
+                    <Link href={`/recept/${dish.recipeId}`} className="truncate text-row-title text-ink">
+                      {dish.title}
+                    </Link>
+                  ) : (
+                    <span className="truncate text-row-title text-ink">{dish.title}</span>
+                  )}
                   <span className="text-meta text-ink-2">
                     {courses[dish.course].label}, {portionsText(occasion, dish)}
                   </span>

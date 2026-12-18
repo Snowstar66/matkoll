@@ -5,6 +5,7 @@ import { Notice } from "@/components/notice";
 import { Skeleton } from "@/components/skeleton";
 import { requireUserOrRedirect } from "@/features/auth/server";
 import { getIngredientNames } from "@/features/catalog/server";
+import { getOccasions, OccasionsDataError } from "@/features/occasions/server";
 import { OccasionsScreen } from "@/features/occasions/ui/occasions-screen";
 import { listRecipeRows, RecipeDataError } from "@/features/recipes/server";
 
@@ -27,12 +28,13 @@ export default function OccasionsPage() {
 async function OccasionsContent() {
   await requireUserOrRedirect("/hogtider");
   let rows;
+  let initial;
   try {
-    rows = await listRecipeRows();
+    [rows, initial] = await Promise.all([listRecipeRows(), getOccasions()]);
   } catch (error) {
-    if (!(error instanceof RecipeDataError)) throw error;
-    console.error("occasions_recipes_unavailable", { reason: error.detail });
-    return <Notice role="alert">Recepten kunde inte hämtas just nu. Försök igen om en stund.</Notice>;
+    if (!(error instanceof RecipeDataError) && !(error instanceof OccasionsDataError)) throw error;
+    console.error("occasions_unavailable", { reason: error.detail });
+    return <Notice role="alert">Högtiderna eller recepten kunde inte hämtas just nu. Försök igen om en stund.</Notice>;
   }
   const ids = [...new Set(rows.flatMap((row) => row.lines.flatMap((line) => (line.ingredientId ? [line.ingredientId] : []))))];
   const names = ids.length > 0 ? await getIngredientNames(ids).catch((): Record<string, string> => ({})) : {};
@@ -42,5 +44,5 @@ async function OccasionsContent() {
     originalServings: row.originalServings,
     lines: row.lines.map((line) => ({ ingredientId: line.ingredientId, amount: line.amount, unit: line.unit, isVague: line.isVague, originalText: line.originalText })),
   }));
-  return <OccasionsScreen recipes={recipes} names={names} />;
+  return <OccasionsScreen recipes={recipes} names={names} initial={initial} />;
 }

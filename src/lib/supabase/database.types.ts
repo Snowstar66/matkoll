@@ -257,6 +257,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"occasion": {
+                  Row: {
+                    "created_at": string,"day": string | null,"guests": number,"household_id": string,"id": string,"name": string,"status": string,"type": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"day"?: string | null,"guests"?: number,"household_id"?: string,"id"?: string,"name": string,"status"?: string,"type": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"day"?: string | null,"guests"?: number,"household_id"?: string,"id"?: string,"name"?: string,"status"?: string,"type"?: string,"user_id"?: string | null
+                  }
+                  Relationships: []
+                },"occasion_dish": {
+                  Row: {
+                    "course": string,"created_at": string,"household_id": string,"id": string,"occasion_id": string,"per_guest": number,"position": number,"prep_days": number,"recipe_id": string | null,"title": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "course": string,"created_at"?: string,"household_id"?: string,"id"?: string,"occasion_id": string,"per_guest"?: number,"position"?: number,"prep_days"?: number,"recipe_id"?: string | null,"title": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "course"?: string,"created_at"?: string,"household_id"?: string,"id"?: string,"occasion_id"?: string,"per_guest"?: number,"position"?: number,"prep_days"?: number,"recipe_id"?: string | null,"title"?: string,"user_id"?: string | null
+                  }
+                  Relationships: []
+                },"occasion_check": {
+                  Row: {
+                    "created_at": string,"household_id": string,"id": string,"line_key": string,"occasion_id": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key": string,"occasion_id": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"line_key"?: string,"occasion_id"?: string,"user_id"?: string | null
+                  }
+                  Relationships: []
                 },"household_note": {
                   Row: {
                     "actions": NonNullable<Json>,"created_at": string,"done_at": string | null,"done_by": string | null,"household_id": string,"id": string,"mood": Database["public"]['Enums']["household_note_mood"] | null,"reply_to": string | null,"text": string,"user_id": string | null
