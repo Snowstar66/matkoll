@@ -4,7 +4,7 @@
 
 import { isQuickDish } from "@/lib/quick-dish";
 
-export const RECIPE_CATEGORIES = ["meat", "poultry", "fish", "vegetarian", "pasta", "soup", "salad", "stew", "quick"] as const;
+export const RECIPE_CATEGORIES = ["meat", "poultry", "fish", "vegetarian", "pasta", "soup", "salad", "stew", "sweet", "quick"] as const;
 export type RecipeCategory = (typeof RECIPE_CATEGORIES)[number];
 
 /** The chip's and the heading's text for each category. */
@@ -17,6 +17,7 @@ export const recipeCategoryLabels: Record<RecipeCategory, string> = {
   soup: "Soppa",
   salad: "Sallad",
   stew: "Gryta",
+  sweet: "Sötsaker",
   quick: "Snabbt",
 };
 
@@ -30,6 +31,7 @@ export const recipeCategoryIcons: Record<RecipeCategory, string> = {
   soup: "🍲",
   salad: "🥗",
   stew: "🥘",
+  sweet: "🍰",
   quick: "⏱️",
 };
 
@@ -73,6 +75,11 @@ const saladWords = /sallad|caesar|coleslaw|tabbouleh|slaw/;
 const dressingWords = /caesar/;
 const stewWords = /gryta|grytor|stroganoff|ragu|ragù|^curry|tagine|gulasch|korma|^chili$|lapskojs|bourguignon/;
 
+/** Desserts, cakes, sweets and biscuits, read from the title only. */
+const sweetWords =
+  /efterrätt|dessert|kladdkaka|chokladkaka|sockerkaka|tårta|cheesecake|brownie|brownies|glass|mousse|pannacotta|pudding|sorbet|crumble|cupcake|muffin|muffins|fudge|godis|konfekt|kola|karamell|trüffel|praliner|semla|semlor|bakelse|kanelbulle|kanelbullar|saffransbullar|pepparkak\w*|kakor|kaka|kex|marängs?|scones|donuts|munkar|biskvi\w*|rulltårta|chokladbollar|bollar/;
+const notSweet = /pannkak|potatis|rot|rå|ris|majs|bön|lins|grönsak|quinoa|fisk|krabb|kött|vego|veggie|falafel|kyckling|korv|lax/;
+
 function words(text: string): string[] {
   return text.toLowerCase().match(/[a-zåäöéèü]+/g) ?? [];
 }
@@ -114,7 +121,10 @@ function mainProtein(recipe: CategorizableRecipe): Protein | "vegetarian" {
  */
 export function recipeCategories(recipe: CategorizableRecipe): RecipeCategory[] {
   const title = words(recipe.title);
-  const categories: RecipeCategory[] = [mainProtein(recipe)];
+  const protein = mainProtein(recipe);
+  const sweet = title.some((word) => sweetWords.test(word) && !notSweet.test(word));
+  // A dessert has no main protein: Sötsaker stands where Vegetariskt would.
+  const categories: RecipeCategory[] = sweet && protein === "vegetarian" ? ["sweet"] : [protein];
   const pastaLines = recipe.ingredients.filter((line) => !notPasta.test(line.toLowerCase()));
   if (
     title.some((word) => pastaTitleWords.test(word) && !notPasta.test(word)) ||
@@ -127,6 +137,7 @@ export function recipeCategories(recipe: CategorizableRecipe): RecipeCategory[] 
     categories.push("salad");
   }
   if (title.some((word) => stewWords.test(word))) categories.push("stew");
+  if (sweet && protein !== "vegetarian") categories.push("sweet");
   if (isQuickDish(recipe.totalMinutes)) categories.push("quick");
   return categories;
 }

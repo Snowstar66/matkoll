@@ -104,7 +104,7 @@ export function hasAllergy(item: Pick<StarterItem, "fit">): boolean {
 /** The picker's filters: all, the categories that some pack recipe has, and "Passar alla" when an allergy is in play. */
 export type StarterFilter = "all" | "safe" | RecipeCategory;
 
-const filterOrder: readonly RecipeCategory[] = ["vegetarian", "fish", "poultry", "meat", "quick", "pasta", "soup", "stew", "salad"];
+const filterOrder: readonly RecipeCategory[] = ["vegetarian", "fish", "poultry", "meat", "quick", "pasta", "soup", "stew", "salad", "sweet"];
 
 /** The chips over the picker, in order, with their labels and counts (of all pack recipes, added or not). */
 export function starterFilters(items: readonly StarterItem[]): { id: StarterFilter; label: string; count: number }[] {

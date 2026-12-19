@@ -72,6 +72,18 @@ describe("recipeCategories", () => {
   });
 });
 
+describe("Sötsaker", () => {
+  it("reads desserts and sweets from the title, in place of Vegetariskt", () => {
+    expect(categories("Kladdkaka", ["3 dl socker", "2 dl choklad"], 40)).toEqual(["sweet"]);
+    expect(categories("Chokladbollar", ["2 dl havregryn"], 20)).toEqual(["sweet", "quick"]);
+  });
+
+  it("does not read potato cakes or fish cakes as sweet", () => {
+    expect(categories("Potatiskakor", ["500 g potatis"])).toEqual(["vegetarian"]);
+    expect(categories("Fiskkakor", ["400 g torskfilé"])).toEqual(["fish"]);
+  });
+});
+
 describe("parseRecipeCategory", () => {
   it("keeps a known category and reads anything else as none", () => {
     expect(parseRecipeCategory("poultry")).toBe("poultry");
