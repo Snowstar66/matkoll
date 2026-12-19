@@ -72,6 +72,35 @@ describe("recipeCategories", () => {
   });
 });
 
+describe("Sötsaker", () => {
+  it("reads desserts and sweets from the title, in place of Vegetariskt", () => {
+    expect(categories("Kladdkaka", ["3 dl socker", "2 dl choklad"], 40)).toEqual(["sweet"]);
+    expect(categories("Chokladbollar", ["2 dl havregryn"], 20)).toEqual(["sweet", "quick"]);
+  });
+
+  it("does not read potato cakes or fish cakes as sweet", () => {
+    expect(categories("Potatiskakor", ["500 g potatis"])).toEqual(["vegetarian"]);
+    expect(categories("Fiskkakor", ["400 g torskfilé"])).toEqual(["fish"]);
+  });
+});
+
+describe("Tillbehör, Såser och Drinkar", () => {
+  it("reads a side, a sauce and a drink from the title", () => {
+    expect(categories("Potatismos", ["1 kg potatis", "1 dl mjölk"], 40)).toEqual(["side"]);
+    expect(categories("Bearnaisesås", ["3 äggulor", "200 g smör"], 20)).toEqual(["sauce", "quick"]);
+    expect(categories("Mojito", ["4 cl rom", "1 lime"], 5)).toEqual(["drink", "quick"]);
+  });
+
+  it("gives a dish with a sauce on the side only the dish's own categories", () => {
+    expect(categories("Stekt lax med dillsås", ["400 g lax", "1 dl crème fraîche"])).toEqual(["fish"]);
+    expect(categories("Kycklinggryta med rostade rotfrukter", ["400 g kyckling"])).toEqual(["poultry", "stew"]);
+  });
+
+  it("allows both a protein and a kind when the title says so", () => {
+    expect(categories("Köttsås", ["500 g nötfärs", "1 burk krossade tomater"])).toEqual(["meat", "sauce"]);
+  });
+});
+
 describe("parseRecipeCategory", () => {
   it("keeps a known category and reads anything else as none", () => {
     expect(parseRecipeCategory("poultry")).toBe("poultry");

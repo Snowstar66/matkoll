@@ -4,7 +4,7 @@
 
 import { isQuickDish } from "@/lib/quick-dish";
 
-export const RECIPE_CATEGORIES = ["meat", "poultry", "fish", "vegetarian", "pasta", "soup", "salad", "stew", "quick"] as const;
+export const RECIPE_CATEGORIES = ["meat", "poultry", "fish", "vegetarian", "pasta", "soup", "salad", "stew", "sweet", "side", "sauce", "drink", "quick"] as const;
 export type RecipeCategory = (typeof RECIPE_CATEGORIES)[number];
 
 /** The chip's and the heading's text for each category. */
@@ -17,6 +17,10 @@ export const recipeCategoryLabels: Record<RecipeCategory, string> = {
   soup: "Soppa",
   salad: "Sallad",
   stew: "Gryta",
+  sweet: "Sötsaker",
+  side: "Tillbehör",
+  sauce: "Såser",
+  drink: "Drinkar",
   quick: "Snabbt",
 };
 
@@ -30,6 +34,10 @@ export const recipeCategoryIcons: Record<RecipeCategory, string> = {
   soup: "🍲",
   salad: "🥗",
   stew: "🥘",
+  sweet: "🍰",
+  side: "🥔",
+  sauce: "🫙",
+  drink: "🍹",
   quick: "⏱️",
 };
 
@@ -73,6 +81,17 @@ const saladWords = /sallad|caesar|coleslaw|tabbouleh|slaw/;
 const dressingWords = /caesar/;
 const stewWords = /gryta|grytor|stroganoff|ragu|ragù|^curry|tagine|gulasch|korma|^chili$|lapskojs|bourguignon/;
 
+/** Desserts, cakes, sweets and biscuits, read from the title only. */
+const sweetWords =
+  /efterrätt|dessert|kladdkaka|chokladkaka|sockerkaka|tårta|cheesecake|brownie|brownies|glass|mousse|pannacotta|pudding|sorbet|crumble|cupcake|muffin|muffins|fudge|godis|konfekt|kola|karamell|trüffel|praliner|semla|semlor|bakelse|kanelbulle|kanelbullar|saffransbullar|pepparkak\w*|kakor|kaka|kex|marängs?|scones|donuts|munkar|biskvi\w*|rulltårta|chokladbollar|bollar/;
+const notSweet = /pannkak|potatis|rot|rå|ris|majs|bön|lins|grönsak|quinoa|fisk|krabb|kött|vego|veggie|falafel|kyckling|korv|lax/;
+
+// Tillbehör, Såser and Drinkar are read from what the title names before "med" ("Stekt lax med dillsås" is a fish dish, not a sauce).
+const sideWords = /tillbehör|potatismos|klyftpotatis|pommes|rårakor|rostade|^bröd$|focaccia|naan|pickles|picklad\w*|inlagd\w*|syltad\w*|^potatissallad$|stekt(a)?|^ris$|couscous|bulgur/;
+const sauceWords = /sås|såser|dressing|vinägrett|salsa|pesto|aioli|ketchup|^dipp?$|dippsås|marinad|chutney|tzatziki|hummus|bearnaise|hollandaise|relish|remoulad|gremolata/;
+const drinkWords = /drink|cocktail|mocktail|smoothie|mojito|margarita|sangria|glögg|toddy|lemonad|^saft$|saft$|kaffe|latte|^te$|^chai$|juice|milkshake|punch|^öl$|^vin$|^gin$|grogg|snaps|cider|kakao|iste|shake/;
+const sideExclude = /^stekt(a)?$/;
+
 function words(text: string): string[] {
   return text.toLowerCase().match(/[a-zåäöéèü]+/g) ?? [];
 }
@@ -114,7 +133,17 @@ function mainProtein(recipe: CategorizableRecipe): Protein | "vegetarian" {
  */
 export function recipeCategories(recipe: CategorizableRecipe): RecipeCategory[] {
   const title = words(recipe.title);
-  const categories: RecipeCategory[] = [mainProtein(recipe)];
+  const protein = mainProtein(recipe);
+  const sweet = title.some((word) => sweetWords.test(word) && !notSweet.test(word));
+  // A dessert has no main protein: Sötsaker stands where Vegetariskt would.
+  const head = words(recipe.title.toLowerCase().split(/\s(?:med|och)\s/)[0] ?? "");
+  const kinds: RecipeCategory[] = [];
+  if (sweet) kinds.push("sweet");
+  if (head.some((word) => sideWords.test(word) && !sideExclude.test(word))) kinds.push("side");
+  if (head.some((word) => sauceWords.test(word))) kinds.push("sauce");
+  if (head.some((word) => drinkWords.test(word))) kinds.push("drink");
+  // A dessert, a side, a sauce or a drink has no main protein: its own category stands where Vegetariskt would.
+  const categories: RecipeCategory[] = kinds.length > 0 && protein === "vegetarian" ? [...kinds] : [protein];
   const pastaLines = recipe.ingredients.filter((line) => !notPasta.test(line.toLowerCase()));
   if (
     title.some((word) => pastaTitleWords.test(word) && !notPasta.test(word)) ||
@@ -127,6 +156,7 @@ export function recipeCategories(recipe: CategorizableRecipe): RecipeCategory[] 
     categories.push("salad");
   }
   if (title.some((word) => stewWords.test(word))) categories.push("stew");
+  if (protein !== "vegetarian") categories.push(...kinds);
   if (isQuickDish(recipe.totalMinutes)) categories.push("quick");
   return categories;
 }
